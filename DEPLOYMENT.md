@@ -1,0 +1,45 @@
+﻿# Deployment
+
+## Compose topology
+
+Compose defines PostgreSQL, Redis, FastAPI, and Nginx. PostgreSQL and media use named persistent volumes. The API waits for healthy dependencies, applies Alembic migrations, and is not published directly. Nginx serves the Vite build and proxies API/media requests. The published HTTP port binds to loopback by default. The included Nginx configuration is HTTP-only and is not a public TLS endpoint.
+
+The API container uses bounded per-process PostgreSQL pools (`DB_POOL_SIZE=5`, `DB_MAX_OVERFLOW=5` by default), a five-second connect timeout, and graceful Uvicorn shutdown. Budget the maximum database connections as `replicas × worker processes × (pool size + overflow) + other database clients`; the single Compose API process defaults to at most ten checked-out connections. `/api/v1/health/live` is a liveness probe; `/api/v1/health/ready` checks PostgreSQL and configured Redis. `/metrics` exposes per-process Prometheus text metrics and is intentionally not exposed through Nginx; scrape it only on a private network and protect any direct API access.
+
+The `api_backend` Nginx upstream currently contains only the Compose `api` service. Keepalive and proxy timeouts improve connection reuse and bound waits, but this is not multi-instance load balancing or failover. Compose also has single PostgreSQL/Redis instances and no configured autoscaler, CDN, queue, Prometheus/Grafana, or automatic backup service. See `SCALABILITY.md` for the provisional load model and outstanding production requirements.
+
+## Large gallery media transfers
+
+Gallery uploads stream raw request bodies to a temporary file; the dashboard sends multiple selected files sequentially and reports each file's progress. Application limits are 20 MiB per image and 250 MiB per video, with image dimensions separately capped. There is no hourly upload-rate cap or per-gallery/per-event item-count cap. Public galleries paginate indefinitely, and `/media/{filename}` supports HTTP byte ranges for video playback. Upload retries restart the file; resumable/multipart uploads to object storage are not implemented.
+
+The included Nginx config limits ordinary API bodies to 1 MiB, homepage images to 20 MiB, and gallery media routes to 256 MiB; the application enforces the lower image/video limits and a shared aggregate upload ceiling of 10 GiB by default. Set `MEDIA_MAX_STORAGE_BYTES` to a positive byte count appropriate for the deployment. The API serializes quota checks across processes sharing the media directory and counts stored files and in-progress uploads. This protects application upload paths but is not a filesystem-enforced volume quota; monitor volume use and configure a hard quota/alerting and backup rotation before production use. Nginx uses 120-second request/response idle timeouts, disables request buffering for API uploads, and disables response buffering for `/media/`. For any upstream Nginx/Ingress/TLS proxy/CDN/API gateway, configure compatible body limits and timeouts; a CDN or serverless host may impose a non-overridable hard cap, in which case upload directly to object storage using signed multipart/resumable transfers. Available disk, backups, network bandwidth, and service/database availability remain finite constraints.
+
+## Local Compose
+
+Copy `.env.local.example` to `.env.local`, replace example secrets, and run commands with `docker compose --env-file .env.local ...`. Keep development mode and loopback binding. The local API can use in-process rate limits; Redis is available in Compose.
+
+## Production preparation
+
+1. Copy `.env.example` to an ignored production env file. Set unique secrets, strong PostgreSQL credentials, real `ALLOWED_HOSTS`, HTTPS `PUBLIC_BASE_URL`, secure cookies, SMTP host/sender/credentials, and Redis configuration. Startup rejects placeholder mail settings and invalid SMTP ports.
+2. Keep the Docker bridge subnet and `NGINX_PROXY_IP` non-overlapping with host/VPN networks and consistent with each other. Uvicorn trusts forwarded headers only from that fixed Nginx container IP; do not change it to `*`.
+3. Configure certificate-backed TLS termination at a trusted load balancer. It must overwrite `X-Forwarded-Proto` with the actual client-facing scheme; the included Nginx proxy passes this header to FastAPI. Restrict access to Nginx to that trusted load balancer, and configure Nginx real-IP trust for its exact source addresses before relying on client-IP rate limits. Keep the API private behind the configured proxy.
+4. Monitor SMTP delivery and test registration, contact, password reset, and invitation flows.
+5. Set `MEDIA_MAX_STORAGE_BYTES` below the available media-volume budget; configure an independent filesystem quota, disk alerts, and tested backup/restore procedures for PostgreSQL and media. Define privacy and retention policy and incident response.
+6. Require the `Container image security` CI workflow to pass; it scans all four Compose images for fixable high/critical OS and library vulnerabilities on code changes and weekly.
+7. Build and exercise the deployment in staging; run migrations and all available tests before release.
+
+For a low-volume local check only, start the Compose stack and run `k6 run -e BASE_URL=http://127.0.0.1:8080 load-tests/k6-local-smoke.js`. The script rejects non-loopback hosts and is fixed at five VUs for 30 seconds; it does not estimate capacity. Use a separately reviewed, controlled staging plan for any higher-volume test.
+
+Production commands:
+
+```powershell
+docker compose --env-file .env.production config
+docker compose --env-file .env.production up --build -d
+docker compose --env-file .env.production ps
+```
+
+Create the initial administrator interactively with `python -m backend.app.create_admin` inside the API environment. Never place its password in source or scripts.
+
+## Verification limits
+
+Docker is unavailable in the current development environment, so Compose image builds and service startup have not been verified here. HTTPS termination, live PostgreSQL/Redis behavior, SMTP delivery, external object storage, deployment automation, load testing, and penetration testing require deployment credentials/infrastructure and remain to be completed.

@@ -1,0 +1,175 @@
+.site-header {
+  box-sizing: border-box;
+  height: 4.5rem;
+}
+
+.site-header .nav-wrap {
+  height: 100%;
+  min-height: 0;
+}
+
+.site-header .brand {
+  min-width: 0;
+}
+
+.site-header .brand img {
+  width: 3rem;
+  height: 3rem;
+  flex: 0 0 3rem;
+}
+
+.site-header .brand > span {
+  min-width: 0;
+}
+
+.site-header .brand small {
+  max-width: min(20rem, 42vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-header .main-nav {
+  gap: clamp(.5rem, 1.2vw, 1rem);
+}
+
+.site-header .main-nav a {
+  white-space: nowrap;
+}
+
+.site-header .nav-join {
+  padding: .5rem .85rem;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-width: 320px;
+}
+
+img,
+video,
+iframe {
+  max-width: 100%;
+}
+
+.site-header {
+  position: sticky;
+  z-index: 50;
+  top: 0;
+}
+
+.site-header .nav-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  width: min(100%, 82rem);
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 3vw, 2rem);
+}
+
+.site-header .brand {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  text-decoration: none;
+}
+
+.site-header .brand strong {
+  display: block;
+  max-width: min(18rem, 35vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-header .main-nav {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.site-header .main-nav a,
+.site-header .menu-toggle,
+button {
+  min-height: 44px;
+}
+
+.site-header .main-nav a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.site-header .menu-toggle {
+  display: none;
+  min-width: 44px;
+  align-items: center;
+  justify-content: center;
+}
+
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  max-width: 100%;
+  font-size: max(1rem, 16px);
+}
+
+@media (max-width: 860px) {
+  .site-header {
+    height: 4.5rem;
+    min-height: 4.5rem;
+  }
+
+  .site-header:has(.main-nav.open) {
+    height: auto;
+  }
+
+  .site-header .nav-wrap {
+    height: auto;
+    min-height: 4.5rem;
+    flex-wrap: wrap;
+    padding-block: .5rem;
+  }
+
+  .site-header .brand {
+    flex: 1 1 0;
+  }
+
+  .site-header .brand strong {
+    max-width: min(18rem, 54vw);
+  }
+
+  .site-header .menu-toggle {
+    display: inline-flex;
+    flex: 0 0 auto;
+  }
+
+  .site-header .main-nav {
+    display: none;
+    order: 3;
+    flex: 0 0 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: .25rem;
+    padding-block: .5rem 1rem;
+  }
+
+  .site-header .main-nav.open {
+    display: flex;
+  }
+
+  .site-header .main-nav a {
+    justify-content: flex-start;
+    width: 100%;
+    padding-inline: .75rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .site-header .brand small {
+    display: none;
+  }
+}

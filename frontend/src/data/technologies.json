@@ -1,0 +1,452 @@
+[
+  {
+    "name": "HTML",
+    "category": "Frontend Technologies",
+    "description": "The semantic markup language used to structure web documents.",
+    "useCase": "Accessible page structure, forms, and embedded media.",
+    "related": "CSS, JavaScript",
+    "docs": "https://developer.mozilla.org/en-US/docs/Web/HTML",
+    "difficulty": "Beginner"
+  },
+  {
+    "name": "CSS",
+    "category": "Frontend Technologies",
+    "description": "A styling language for layout, typography, color, and responsive presentation.",
+    "useCase": "Responsive interfaces, design systems, and animation.",
+    "related": "HTML, Sass",
+    "docs": "https://developer.mozilla.org/en-US/docs/Web/CSS",
+    "difficulty": "Beginner"
+  },
+  {
+    "name": "JavaScript",
+    "category": "Frontend Technologies",
+    "description": "A programming language supported by browsers and many server runtimes.",
+    "useCase": "Interactive web interfaces and application logic.",
+    "related": "HTML, TypeScript, Node.js",
+    "docs": "https://developer.mozilla.org/en-US/docs/Web/JavaScript",
+    "difficulty": "Beginner"
+  },
+  {
+    "name": "TypeScript",
+    "category": "Frontend Technologies",
+    "description": "JavaScript with a static type system that helps catch errors during development.",
+    "useCase": "Large browser applications and shared typed contracts.",
+    "related": "JavaScript, React",
+    "docs": "https://www.typescriptlang.org/docs/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "WebAssembly (Wasm)",
+    "category": "Frontend Technologies",
+    "description": "A portable binary instruction format designed to run efficiently in browsers and other runtimes.",
+    "useCase": "Compute-intensive browser modules and portable components.",
+    "related": "JavaScript, Rust, C++",
+    "docs": "https://webassembly.org/",
+    "difficulty": "Advanced"
+  },
+  {
+    "name": "JavaScript / Node.js",
+    "category": "Backend Programming Languages",
+    "description": "JavaScript executed on a server with the Node.js runtime and its package ecosystem.",
+    "useCase": "Network services, APIs, and JavaScript-based tooling.",
+    "related": "TypeScript, npm",
+    "docs": "https://nodejs.org/docs/latest/api/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "TypeScript",
+    "category": "Backend Programming Languages",
+    "description": "Typed JavaScript compiled to JavaScript for server-side runtimes.",
+    "useCase": "Typed services and shared models across client and server.",
+    "related": "Node.js, JavaScript",
+    "docs": "https://www.typescriptlang.org/docs/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "Python",
+    "category": "Backend Programming Languages",
+    "description": "A general-purpose language with a readable syntax and broad ecosystem.",
+    "useCase": "Web APIs, automation, data analysis, and machine learning.",
+    "related": "FastAPI, SQLAlchemy",
+    "docs": "https://docs.python.org/3/",
+    "difficulty": "Beginner"
+  },
+  {
+    "name": "PHP",
+    "category": "Backend Programming Languages",
+    "description": "A server-side scripting language widely used for web development.",
+    "useCase": "Dynamic websites and server-rendered applications.",
+    "related": "Composer, Laravel",
+    "docs": "https://www.php.net/docs.php",
+    "difficulty": "Beginner"
+  },
+  {
+    "name": "Java",
+    "category": "Backend Programming Languages",
+    "description": "A strongly typed, object-oriented language running on the Java Virtual Machine.",
+    "useCase": "Enterprise services, Android applications, and large systems.",
+    "related": "JVM, Spring",
+    "docs": "https://docs.oracle.com/en/java/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "Ruby",
+    "category": "Backend Programming Languages",
+    "description": "A dynamic object-oriented language designed for developer productivity.",
+    "useCase": "Web applications and automation scripts.",
+    "related": "Rails, Bundler",
+    "docs": "https://www.ruby-lang.org/en/documentation/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "Go (Golang)",
+    "category": "Backend Programming Languages",
+    "description": "A compiled language designed for simple concurrency and efficient services.",
+    "useCase": "Network services, command-line tools, and cloud infrastructure.",
+    "related": "Docker, Kubernetes",
+    "docs": "https://go.dev/doc/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "Rust",
+    "category": "Backend Programming Languages",
+    "description": "A systems language focused on memory safety and predictable performance.",
+    "useCase": "Systems software, command-line tools, and WebAssembly modules.",
+    "related": "Cargo, WebAssembly",
+    "docs": "https://doc.rust-lang.org/book/",
+    "difficulty": "Advanced"
+  },
+  {
+    "name": "Kotlin",
+    "category": "Backend Programming Languages",
+    "description": "A concise, statically typed language that runs on the JVM and other platforms.",
+    "useCase": "JVM services, Android apps, and multiplatform software.",
+    "related": "Java, Gradle",
+    "docs": "https://kotlinlang.org/docs/home.html",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "Scala",
+    "category": "Backend Programming Languages",
+    "description": "A JVM language combining object-oriented and functional programming.",
+    "useCase": "Data-intensive services and distributed processing.",
+    "related": "Java, Apache Spark",
+    "docs": "https://docs.scala-lang.org/",
+    "difficulty": "Advanced"
+  },
+  {
+    "name": "C#",
+    "category": "Backend Programming Languages",
+    "description": "A modern, statically typed language in the .NET ecosystem.",
+    "useCase": "Web APIs, desktop software, and cloud services.",
+    "related": ".NET, ASP.NET Core",
+    "docs": "https://learn.microsoft.com/dotnet/csharp/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "SQL",
+    "category": "Databases & Query Languages",
+    "description": "A standardized language for defining, querying, and updating relational data.",
+    "useCase": "Structured data queries, joins, and transactions.",
+    "related": "PostgreSQL, MySQL",
+    "docs": "https://www.iso.org/standard/76583.html",
+    "difficulty": "Beginner"
+  },
+  {
+    "name": "PostgreSQL",
+    "category": "Databases & Query Languages",
+    "description": "An open-source relational database with strong SQL support and extensibility.",
+    "useCase": "Transactional application data, analytics, and geospatial data.",
+    "related": "SQL, Redis",
+    "docs": "https://www.postgresql.org/docs/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "MySQL",
+    "category": "Databases & Query Languages",
+    "description": "A widely used relational database management system.",
+    "useCase": "Transactional websites and business applications.",
+    "related": "SQL, PHP",
+    "docs": "https://dev.mysql.com/doc/",
+    "difficulty": "Beginner"
+  },
+  {
+    "name": "SQLite",
+    "category": "Databases & Query Languages",
+    "description": "A compact, embedded relational database stored in a local file.",
+    "useCase": "Local-first apps, prototypes, and lightweight installations.",
+    "related": "SQL, PostgreSQL",
+    "docs": "https://www.sqlite.org/docs.html",
+    "difficulty": "Beginner"
+  },
+  {
+    "name": "Microsoft SQL Server",
+    "category": "Databases & Query Languages",
+    "description": "Microsoft's relational database platform for enterprise workloads.",
+    "useCase": "Business systems, reporting, and Microsoft-stack applications.",
+    "related": "T-SQL, C#",
+    "docs": "https://learn.microsoft.com/sql/sql-server/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "NoSQL: Document",
+    "category": "Databases & Query Languages",
+    "description": "A database model that stores flexible, self-contained document records.",
+    "useCase": "Content catalogs and evolving semi-structured records.",
+    "related": "MongoDB, JSON",
+    "docs": "https://www.mongodb.com/resources/basics/databases/document-databases",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "NoSQL: Key-Value",
+    "category": "Databases & Query Languages",
+    "description": "A simple data model that maps unique keys to values.",
+    "useCase": "Caching, sessions, and fast lookups.",
+    "related": "Redis, DynamoDB",
+    "docs": "https://redis.io/docs/latest/develop/data-types/",
+    "difficulty": "Beginner"
+  },
+  {
+    "name": "NoSQL: Graph",
+    "category": "Databases & Query Languages",
+    "description": "A data model representing entities as nodes and relationships as edges.",
+    "useCase": "Connected data, recommendations, and relationship traversal.",
+    "related": "Neo4j, Cypher",
+    "docs": "https://neo4j.com/docs/getting-started/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "MongoDB",
+    "category": "Databases & Query Languages",
+    "description": "A document-oriented database that stores records in BSON format.",
+    "useCase": "Flexible document data and horizontally scalable workloads.",
+    "related": "BSON, JSON",
+    "docs": "https://www.mongodb.com/docs/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "Redis",
+    "category": "Databases & Query Languages",
+    "description": "An in-memory data store supporting multiple data structures.",
+    "useCase": "Caching, queues, rate limits, and ephemeral state.",
+    "related": "Key-Value, SQL",
+    "docs": "https://redis.io/docs/latest/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "Cassandra",
+    "category": "Databases & Query Languages",
+    "description": "A distributed wide-column database built for high availability at scale.",
+    "useCase": "Large write-heavy datasets distributed across nodes.",
+    "related": "CQL, NoSQL",
+    "docs": "https://cassandra.apache.org/doc/latest/",
+    "difficulty": "Advanced"
+  },
+  {
+    "name": "Neo4j",
+    "category": "Databases & Query Languages",
+    "description": "A graph database for storing and querying connected data.",
+    "useCase": "Knowledge graphs, fraud analysis, and recommendations.",
+    "related": "Cypher, NoSQL: Graph",
+    "docs": "https://neo4j.com/docs/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "JSON",
+    "category": "Databases & Query Languages",
+    "description": "A text format for representing structured data as objects and arrays.",
+    "useCase": "Data interchange, configuration, and document storage.",
+    "related": "JavaScript, APIs",
+    "docs": "https://www.json.org/",
+    "difficulty": "Beginner"
+  },
+  {
+    "name": "BSON",
+    "category": "Databases & Query Languages",
+    "description": "A binary-encoded serialization format designed to extend JSON-like documents.",
+    "useCase": "MongoDB document storage and typed values.",
+    "related": "MongoDB, JSON",
+    "docs": "https://bsonspec.org/spec.html",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "Cypher",
+    "category": "Databases & Query Languages",
+    "description": "A declarative query language for expressing graph patterns and operations.",
+    "useCase": "Reading and updating graph data in Neo4j.",
+    "related": "Neo4j, NoSQL: Graph",
+    "docs": "https://neo4j.com/docs/cypher-manual/current/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "Nginx",
+    "category": "Web Servers & Reverse Proxies",
+    "description": "A web server and reverse proxy known for efficient connection handling.",
+    "useCase": "TLS termination, static assets, and proxying API traffic.",
+    "related": "Docker, HTTP",
+    "docs": "https://nginx.org/en/docs/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "Apache HTTP Server",
+    "category": "Web Servers & Reverse Proxies",
+    "description": "A modular open-source web server with a long-standing ecosystem.",
+    "useCase": "Hosting websites and configuring server-side routing.",
+    "related": "HTTP, PHP",
+    "docs": "https://httpd.apache.org/docs/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "Caddy",
+    "category": "Web Servers & Reverse Proxies",
+    "description": "A web server with automatic HTTPS support and a simple configuration model.",
+    "useCase": "HTTPS-enabled sites and reverse-proxy deployments.",
+    "related": "TLS, Docker",
+    "docs": "https://caddyserver.com/docs/",
+    "difficulty": "Beginner"
+  },
+  {
+    "name": "Microsoft IIS",
+    "category": "Web Servers & Reverse Proxies",
+    "description": "A web server and application platform for Windows Server.",
+    "useCase": "Hosting ASP.NET and Windows-based web services.",
+    "related": "Windows Server, C#",
+    "docs": "https://learn.microsoft.com/iis/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "LiteSpeed",
+    "category": "Web Servers & Reverse Proxies",
+    "description": "A high-performance web server compatible with common Apache configurations.",
+    "useCase": "Web hosting and PHP application delivery.",
+    "related": "Apache HTTP Server, PHP",
+    "docs": "https://docs.litespeedtech.com/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "JSON",
+    "category": "API Data Formats, Styling & Scripting Helpers",
+    "description": "A lightweight text representation of structured values.",
+    "useCase": "Request and response bodies in REST APIs.",
+    "related": "REST, JavaScript",
+    "docs": "https://www.json.org/",
+    "difficulty": "Beginner"
+  },
+  {
+    "name": "XML",
+    "category": "API Data Formats, Styling & Scripting Helpers",
+    "description": "A tagged markup format for structured, extensible documents.",
+    "useCase": "Document exchange, feeds, and legacy service integrations.",
+    "related": "XSD, SOAP",
+    "docs": "https://www.w3.org/XML/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "GraphQL",
+    "category": "API Data Formats, Styling & Scripting Helpers",
+    "description": "A query language and runtime for APIs that return requested fields.",
+    "useCase": "Client-driven data selection across related resources.",
+    "related": "JSON, REST",
+    "docs": "https://graphql.org/learn/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "YAML",
+    "category": "API Data Formats, Styling & Scripting Helpers",
+    "description": "A human-readable data serialization format often used for configuration.",
+    "useCase": "Application configuration and infrastructure manifests.",
+    "related": "JSON, Docker Compose",
+    "docs": "https://yaml.org/spec/1.2.2/",
+    "difficulty": "Beginner"
+  },
+  {
+    "name": "Sass",
+    "category": "API Data Formats, Styling & Scripting Helpers",
+    "description": "A CSS preprocessor that adds variables, mixins, and other authoring features.",
+    "useCase": "Organizing large stylesheets before CSS compilation.",
+    "related": "CSS, SCSS",
+    "docs": "https://sass-lang.com/documentation/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "SCSS",
+    "category": "API Data Formats, Styling & Scripting Helpers",
+    "description": "The CSS-compatible syntax of Sass, supporting nested authoring features.",
+    "useCase": "Maintainable stylesheets that compile to standard CSS.",
+    "related": "Sass, CSS",
+    "docs": "https://sass-lang.com/documentation/syntax/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "Less",
+    "category": "API Data Formats, Styling & Scripting Helpers",
+    "description": "A CSS preprocessor that supports variables, mixins, and functions.",
+    "useCase": "Reusable style rules compiled into CSS.",
+    "related": "CSS, Sass",
+    "docs": "https://lesscss.org/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "PowerShell Scripting",
+    "category": "DevOps, Containers, IaC & Automation",
+    "description": "A cross-platform shell and scripting language with structured objects.",
+    "useCase": "Windows administration, deployment, and automation.",
+    "related": "Windows, YAML",
+    "docs": "https://learn.microsoft.com/powershell/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "Bash / Shell Scripting",
+    "category": "DevOps, Containers, IaC & Automation",
+    "description": "Shell languages used to automate command-line workflows on Unix-like systems.",
+    "useCase": "Build scripts, deployment tasks, and system administration.",
+    "related": "Linux, Docker",
+    "docs": "https://www.gnu.org/software/bash/manual/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "Dockerfile",
+    "category": "DevOps, Containers, IaC & Automation",
+    "description": "A declarative recipe for assembling a container image.",
+    "useCase": "Reproducible application packaging and deployment.",
+    "related": "Docker, Docker Compose",
+    "docs": "https://docs.docker.com/reference/dockerfile/",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "HCL (Terraform)",
+    "category": "DevOps, Containers, IaC & Automation",
+    "description": "HashiCorp Configuration Language used to describe infrastructure as code.",
+    "useCase": "Provisioning repeatable cloud and platform resources.",
+    "related": "Terraform, YAML",
+    "docs": "https://developer.hashicorp.com/terraform/language",
+    "difficulty": "Advanced"
+  },
+  {
+    "name": "YAML (GitHub Actions)",
+    "category": "DevOps, Containers, IaC & Automation",
+    "description": "YAML workflow files that define automation jobs in GitHub Actions.",
+    "useCase": "Continuous integration, tests, and deployment workflows.",
+    "related": "GitHub Actions, Docker",
+    "docs": "https://docs.github.com/actions",
+    "difficulty": "Intermediate"
+  },
+  {
+    "name": "Kubernetes",
+    "category": "DevOps, Containers, IaC & Automation",
+    "description": "A platform for orchestrating containerized workloads across clusters.",
+    "useCase": "Service deployment, scaling, and workload management.",
+    "related": "Docker, YAML",
+    "docs": "https://kubernetes.io/docs/home/",
+    "difficulty": "Advanced"
+  },
+  {
+    "name": "Docker Compose",
+    "category": "DevOps, Containers, IaC & Automation",
+    "description": "A tool for defining and running multi-container applications.",
+    "useCase": "Local development stacks and composed services.",
+    "related": "Dockerfile, YAML",
+    "docs": "https://docs.docker.com/compose/",
+    "difficulty": "Beginner"
+  }
+]

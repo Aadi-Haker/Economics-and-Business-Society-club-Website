@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b1f4d" />
+  <meta name="description" content="The CCRC Economics and Business Society brings students together to explore economics, entrepreneurship, financial literacy, and practical learning." />
+  <meta property="og:title" content="CCRC Economics and Business Society" />
+  <meta property="og:description" content="Learn practical skills, share ideas and build confidence alongside your peers." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" href="/assets/CCRCLogo.webp" type="image/webp" />
+  <title>Economics And Business Society | Official Website</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css" />
+  <style>
+    :root {
+      --navy: #0b1f4d;
+      --tw-gradient-from-position: 0%;
+      --tw-gradient-to-position: 100%;
+    }
+
+    body {
+      background: #fff !important;
+      color: var(--navy) !important;
+    }
+
+    [class^="bg-amber-"], [class*=" bg-amber-"],
+    [class^="bg-blue-"], [class*=" bg-blue-"],
+    [class^="bg-slate-"], [class*=" bg-slate-"],
+    [class^="bg-pink-"], [class*=" bg-pink-"],
+    [class^="bg-green-"], [class*=" bg-green-"] {
+      background-color: var(--navy) !important;
+    }
+
+    [class*="bg-slate-50"], [class*="bg-slate-100"], [class*="bg-slate-200"],
+    [class*="bg-blue-50"], [class*="bg-blue-100"], [class*="bg-pink-50"],
+    [class*="bg-green-50"], [class*="bg-amber-"][class*="text-amber-"] {
+      background-color: #fff !important;
+    }
+
+    [class*="text-amber-"], [class*="text-blue-"], [class*="text-slate-"],
+    [class*="text-pink-"], [class*="text-green-"] {
+      color: var(--navy) !important;
+    }
+
+    [class*="text-slate-200"], [class*="text-slate-300"],
+    [class*="bg-amber-"][class*="text-slate-950"],
+    [class*="bg-blue-900"][class*="text-amber-"],
+    [class*="bg-blue-950"][class*="text-amber-"] {
+      color: #fff !important;
+    }
+
+    [class*="bg-blue-900"] [class*="text-amber-"],
+    [class*="bg-blue-950"] [class*="text-amber-"] {
+      color: #fff !important;
+    }
+
+    [class*="border-slate-"], [class*="border-blue-"],
+    [class*="border-amber-"], [class*="border-pink-"],
+    [class*="border-green-"] {
+      border-color: var(--navy) !important;
+    }
+
+    [class*="ring-amber-"], [class*="ring-blue-"], [class*="ring-slate-"] {
+      --tw-ring-color: var(--navy) !important;
+    }
+
+    [class*="placeholder-"]::placeholder {
+      color: var(--navy) !important;
+    }
+
+    [class*="hover:bg-"]:hover {
+      background-color: var(--navy) !important;
+      color: #fff !important;
+    }
+
+    [class*="hover:text-"]:hover {
+      color: var(--navy) !important;
+    }
+
+    header [class*="text-amber-"], header [class*="hover:text-"]:hover,
+    header .nav-link.active {
+      color: #fff !important;
+    }
+
+    #lightbox-modal [class*="hover:text-"]:hover {
+      color: #fff !important;
+    }
+
+    #home > div.bg-amber-500 h2,
+    #home > div.bg-amber-500 > div > p {
+      color: #fff !important;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    h1, h2, h3, .brand-name, .nav-link, .nav-join, .hero-cta-primary, .hero-cta-secondary {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    #site-header {
+      background: rgba(10, 15, 28, 0.85) !important;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+      box-shadow: 0 10px 30px rgba(2, 6, 23, 0.18);
+    }
+
+    #site-header .nav-link {
+      color: #E2E8F0 !important;
+      transition: color 180ms ease;
+    }
+
+    #site-header .nav-link:hover,
+    #site-header .nav-link.active {
+      color: #FBBF24 !important;
+    }
+
+    #site-header .brand-name {
+      color: #F8FAFC !important;
+      letter-spacing: 0.08em;
+    }
+
+    #site-header .nav-join {
+      background: #F59E0B !important;
+      border: 1px solid rgba(251, 191, 36, 0.65) !important;
+      border-radius: 999px;
+      color: #0F172A !important;
+      font-weight: 800 !important;
+      box-shadow: 0 6px 18px rgba(245, 158, 11, 0.2);
+      transition: background-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+    }
+
+    #site-header .nav-join:hover {
+      background: #FBBF24 !important;
+      box-shadow: 0 8px 24px rgba(245, 158, 11, 0.32);
+      transform: translateY(-1px);
+    }
+
+    #site-header #mobile-menu {
+      background: rgba(10, 15, 28, 0.96) !important;
+      border-color: rgba(255, 255, 255, 0.1) !important;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    #site-header #mobile-menu a:not(.nav-join) {
+      color: #E2E8F0 !important;
+    }
+
+    #site-header #mobile-menu a:not(.nav-join):hover {
+      color: #FBBF24 !important;
+    }
+
+    #home [data-home-layout="centered"] { text-align: center; }
+    #home [data-home-layout="split"]:not(.hero-banner) > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); align-items: center; gap: 2rem; }
+    #home [data-home-layout="split"] .homepage-layout-copy { text-align: left; }
+
+    #home .hero-banner {
+      min-height: clamp(560px, 72vh, 760px);
+      background-color: #08101F !important;
+      background-image: url("assets/group.jpeg");
+      background-position: center center;
+      background-size: cover;
+      background-repeat: no-repeat;
+    }
+
+    #home .hero-overlay {
+      background: linear-gradient(95deg, rgba(8, 13, 26, 0.92) 0%, rgba(8, 13, 26, 0.72) 50%, rgba(8, 13, 26, 0.25) 100%);
+    }
+
+    #home .hero-content {
+      width: min(100%, 1200px);
+      margin: 0 auto;
+      padding-top: clamp(5rem, 9vw, 8rem);
+      padding-bottom: clamp(5rem, 9vw, 8rem);
+    }
+
+    #home .hero-eyebrow {
+      background: rgba(15, 23, 42, 0.9) !important;
+      border: 1px solid rgba(251, 191, 36, 0.5) !important;
+      border-radius: 999px;
+      color: #FBBF24 !important;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    #home .hero-heading {
+      max-width: 760px;
+      color: #F8FAFC !important;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: clamp(2.7rem, 5.2vw, 4.65rem);
+      font-weight: 800;
+      letter-spacing: -0.045em;
+      line-height: 1.15;
+    }
+
+    #home .hero-highlight {
+      color: #FBBF24;
+    }
+
+    #home .hero-description {
+      max-width: 540px;
+      color: #CBD5E1 !important;
+      font-size: 1.1rem;
+      line-height: 1.65;
+    }
+
+    #home .hero-cta-primary,
+    #home .hero-cta-secondary {
+      min-height: 3.5rem;
+      padding: 0.95rem 1.7rem;
+      border-radius: 999px;
+      font-weight: 700;
+      transition: background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease, transform 200ms ease;
+    }
+
+    #home .hero-cta-primary {
+      background: #F59E0B !important;
+      border: 1px solid rgba(251, 191, 36, 0.7) !important;
+      color: #0F172A !important;
+      box-shadow: 0 8px 24px rgba(245, 158, 11, 0.25);
+    }
+
+    #home .hero-cta-primary:hover {
+      background: #FBBF24 !important;
+      box-shadow: 0 12px 30px rgba(245, 158, 11, 0.35);
+      transform: translateY(-2px);
+    }
+
+    #home .hero-cta-secondary {
+      background: rgba(255, 255, 255, 0.1) !important;
+      border: 1px solid rgba(255, 255, 255, 0.3) !important;
+      color: #F8FAFC !important;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    #home .hero-cta-secondary:hover {
+      background: rgba(255, 255, 255, 0.17) !important;
+      border-color: rgba(255, 255, 255, 0.65) !important;
+      transform: translateY(-2px);
+    }
+
+    #site-header a:focus-visible,
+    #site-header button:focus-visible,
+    #home .hero-banner button:focus-visible {
+      outline: 3px solid #FBBF24;
+      outline-offset: 3px;
+    }
+
+    @media (max-width: 640px) {
+      #home .hero-banner {
+        min-height: 600px;
+        background-position: 58% center;
+      }
+
+      #home .hero-overlay {
+        background: linear-gradient(90deg, rgba(8, 13, 26, 0.91) 0%, rgba(8, 13, 26, 0.76) 68%, rgba(8, 13, 26, 0.52) 100%);
+      }
+
+      #home .hero-content {
+        padding-top: 5rem;
+        padding-bottom: 5rem;
+      }
+
+      #home .hero-heading {
+        font-size: clamp(2.45rem, 10vw, 3.5rem);
+      }
+
+      #home .hero-description {
+        font-size: 1rem;
+      }
+
+      #home .hero-cta-primary,
+      #home .hero-cta-secondary {
+        width: 100%;
+        justify-content: center;
+      }
+    }
+
+    [class*="from-slate-"] {
+      --tw-gradient-from: var(--navy) var(--tw-gradient-from-position, 0%) !important;
+      --tw-gradient-to: rgb(11 31 77 / 0) var(--tw-gradient-to-position, 100%) !important;
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <!-- STICKY HEADER -->
+  <header id="site-header" class="sticky top-0 z-50 bg-slate-900/95 backdrop-blur-md text-white border-b border-slate-800 shadow-lg">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-[4.5rem]">
+        <!-- Club Logo Slot (Replace src with your actual Facebook/Instagram club logo) -->
+        <a href="#home" onclick="navigateTo('home'); return false;" class="flex items-center gap-3 group">
+          <img id="site-logo-image" src="assets/logo.jpeg" alt="CCRC Economics and Business Society" class="w-14 h-11 rounded-full object-contain bg-white shadow-md group-hover:scale-105 transition" />
+          <div>
+            <span class="brand-name text-xs font-bold tracking-wider uppercase" data-site-setting="site_name">Economics And Business Society</span>
+          </div>
+        </a>
+
+        <nav id="desktop-site-navigation" class="hidden lg:flex items-center space-x-4 text-sm font-medium" aria-label="Main navigation">
+          <a href="#home" data-page="home" onclick="navigateTo('home'); return false;" class="nav-link active hover:text-amber-400 transition">Home</a>
+          <a href="#about" data-page="about" onclick="navigateTo('about'); return false;" class="nav-link hover:text-amber-400 transition">About</a>
+          <a href="#events" data-page="events" onclick="navigateTo('events'); return false;" class="nav-link hover:text-amber-400 transition">Events</a>
+          <a href="#members" data-page="members" onclick="navigateTo('members'); return false;" class="nav-link hover:text-amber-400 transition">Members</a>
+          <a href="#gallery" data-page="gallery" onclick="navigateTo('gallery'); return false;" class="nav-link hover:text-amber-400 transition">Gallery</a>
+          <a href="#home-contact" data-page="home-contact" onclick="navigateTo('home-contact'); return false;" class="nav-link hover:text-amber-400 transition">Contact</a>
+          <a href="#join" data-page="join" onclick="navigateTo('join'); return false;" class="nav-join px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold shadow-md transition">
+            Join Us
+          </a>
+        </nav>
+
+        <button id="mobile-menu-btn" class="lg:hidden p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800" aria-label="Toggle navigation menu" aria-controls="mobile-menu" aria-expanded="false">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="mobile-menu" class="hidden lg:hidden bg-slate-900 border-t border-slate-800 px-4 pt-3 pb-5 space-y-2" aria-label="Mobile navigation">
+      <a href="#home" onclick="navigateTo('home'); return false;" class="block py-2 text-slate-200 hover:text-amber-400 font-medium">Home</a>
+      <a href="#about" onclick="navigateTo('about'); return false;" class="block py-2 text-slate-200 hover:text-amber-400 font-medium">About</a>
+      <a href="#events" onclick="navigateTo('events'); return false;" class="block py-2 text-slate-200 hover:text-amber-400 font-medium">Events</a>
+      <a href="#members" onclick="navigateTo('members'); return false;" class="block py-2 text-slate-200 hover:text-amber-400 font-medium">Members</a>
+      <a href="#gallery" onclick="navigateTo('gallery'); return false;" class="block py-2 text-slate-200 hover:text-amber-400 font-medium">Gallery</a>
+      <a href="#home-contact" onclick="navigateTo('home-contact'); return false;" class="block py-2 text-slate-200 hover:text-amber-400 font-medium">Contact</a>
+      <a href="#join" onclick="navigateTo('join'); return false;" class="nav-join block mt-3 text-center py-2.5 rounded-full bg-amber-500 text-slate-950 font-bold">Join Us</a>
+    </div>
+  </header>
+
+  <main id="main-content" class="flex-1" tabindex="-1">
+
+    <!-- ==================== 1. HOME PAGE ==================== -->
+    <section id="home" class="page-section active">
+      <!-- Hero Banner (Replace background image with your Facebook/Instagram club group photo) -->
+      <div class="hero-banner relative min-h-[540px] flex items-center bg-blue-950" data-home-section="hero">
+        <div class="hero-overlay absolute inset-0"></div>
+        <div class="hero-content relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-white">
+          <span class="hero-eyebrow inline-block px-4 py-1.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-xs font-bold uppercase tracking-widest mb-5">
+            <span data-home-field="eyebrow">Official Club Portal</span>
+          </span>
+          <h1 class="hero-heading text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight max-w-3xl leading-tight mb-5 text-white">
+            <span data-home-field="title">Understand how money, markets and business really work.</span>
+          </h1>
+          <p class="hero-description text-lg sm:text-xl max-w-2xl mb-8" data-home-field="body" data-site-setting="site_tagline">
+            Learn practical skills, share ideas and build confidence alongside your peers. Join a friendly community of students learning, debating and growing together.
+          </p>
+          <div class="flex flex-wrap gap-4">
+            <button data-home-cta="primary" onclick="navigateTo('join')" class="hero-cta-primary px-8 py-4 rounded-full text-base shadow-xl transition transform hover:-translate-y-0.5">
+              Join Our Club Today
+            </button>
+            <button data-home-cta="secondary" onclick="navigateTo('events')" class="hero-cta-secondary px-8 py-4 rounded-full font-semibold text-base backdrop-blur-sm">
+              Explore Upcoming Events
+            </button>
+          </div>
+          <div class="hero-proof mt-8 flex flex-wrap gap-6" data-home-cards="hero"></div>
+        </div>
+      </div>
+
+      <!-- What We Do -->
+      <div class="py-20 bg-white" data-home-section="values">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div class="text-center max-w-3xl mx-auto mb-14">
+            <span class="text-blue-800 font-bold text-sm uppercase tracking-wider" data-home-field="eyebrow">What We Do</span>
+            <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 mt-2 mb-4" data-home-field="title">Creating Measurable Impact Together</h2>
+            <p class="text-slate-600" data-home-field="body">
+              We organize grassroots social initiatives, skill-building workshops, and environmental campaigns that empower young leaders to uplift our local community.
+            </p>
+          </div>
+          <div data-home-cards="values" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+            <div class="p-7 rounded-2xl bg-slate-50 border border-slate-100 hover:border-blue-200 transition">
+              <div class="w-12 h-12 rounded-xl bg-blue-900 text-amber-400 flex items-center justify-center text-2xl mb-5">🤝</div>
+              <h3 class="text-lg font-bold text-slate-900 mb-2">Community Service</h3>
+              <p class="text-sm text-slate-600">Health camps, blood donation drives, and relief support for underserved families.</p>
+            </div>
+            <div class="p-7 rounded-2xl bg-slate-50 border border-slate-100 hover:border-blue-200 transition">
+              <div class="w-12 h-12 rounded-xl bg-blue-900 text-amber-400 flex items-center justify-center text-2xl mb-5">🚀</div>
+              <h3 class="text-lg font-bold text-slate-900 mb-2">Youth Leadership</h3>
+              <p class="text-sm text-slate-600">Public speaking, project management, and mentorship programs for emerging leaders.</p>
+            </div>
+            <div class="p-7 rounded-2xl bg-slate-50 border border-slate-100 hover:border-blue-200 transition">
+              <div class="w-12 h-12 rounded-xl bg-blue-900 text-amber-400 flex items-center justify-center text-2xl mb-5">🌱</div>
+              <h3 class="text-lg font-bold text-slate-900 mb-2">Green & Clean Drives</h3>
+              <p class="text-sm text-slate-600">Tree plantation, river cleanups, and sustainability awareness across neighborhoods.</p>
+            </div>
+            <div class="p-7 rounded-2xl bg-slate-50 border border-slate-100 hover:border-blue-200 transition">
+              <div class="w-12 h-12 rounded-xl bg-blue-900 text-amber-400 flex items-center justify-center text-2xl mb-5">📚</div>
+              <h3 class="text-lg font-bold text-slate-900 mb-2">Education & Literacy</h3>
+              <p class="text-sm text-slate-600">Book donations, digital literacy sessions, and career counseling for students.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Featured Events Preview on Home Page -->
+      <div class="py-20 bg-slate-50 border-y border-slate-200/70" data-home-section="events">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between mb-12">
+            <div>
+              <span class="text-blue-800 font-bold text-sm uppercase tracking-wider" data-home-field="eyebrow">Club Calendar</span>
+              <h2 class="text-3xl font-extrabold text-slate-900 mt-1" data-home-field="title">Upcoming Events</h2>
+            </div>
+            <button data-home-cta="primary" onclick="navigateTo('events')" class="mt-4 sm:mt-0 text-blue-800 font-bold hover:underline">
+              View All Events →
+            </button>
+          </div>
+          <div id="home-events-grid" class="grid grid-cols-1 md:grid-cols-3 gap-8"></div>
+        </div>
+      </div>
+
+      <div class="py-16 bg-white" data-home-section="news">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between mb-8 gap-4">
+            <div>
+              <span class="text-blue-800 font-bold text-sm uppercase tracking-wider" data-home-field="eyebrow">Society updates</span>
+              <h2 class="text-3xl font-extrabold text-slate-900 mt-1" data-home-field="title">Latest Announcements</h2>
+            </div>
+            <button type="button" data-home-cta="primary" onclick="navigateTo('news')" class="text-blue-800 font-bold hover:underline">View all updates →</button>
+          </div>
+          <div id="announcements-grid" class="grid grid-cols-1 md:grid-cols-3 gap-6" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <!-- Message from the Patron -->
+      <div class="py-20 bg-white" data-home-section="patron">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div class="bg-blue-950 rounded-3xl p-8 sm:p-12 text-white shadow-xl flex flex-col md:flex-row items-center gap-8">
+            <img data-home-image="patron" src="assets/Sir.jpeg" alt="Our Patron" class="w-40 h-40 sm:w-48 sm:h-48 rounded-2xl object-cover shrink-0">
+            <div class="max-w-4xl mx-auto">
+              <p class="text-amber-400 font-bold text-xs sm:text-sm uppercase tracking-widest mb-3" data-home-field="eyebrow">From classroom theory to real-world impact.</p>
+              <h2 class="text-2xl sm:text-3xl font-extrabold mb-6" data-home-field="title">A Message from Our Patron</h2>
+              <div class="text-slate-300 text-sm sm:text-base leading-relaxed space-y-4" data-home-field="body">
+                <p>Dear Members,</p>
+                <p>Economics and business are not just subjects in a textbook. They shape the price of the food we eat, the jobs we hope to find, and the choices nations make every day. The Economics and Business Society exists to help you see these forces clearly and to learn to act on them wisely.</p>
+                <p>Here, I encourage you to ask difficult questions, debate with respect, and test ideas outside the classroom. Whether you are running a mock startup, analysing a market trend or simply curious about why things cost what they do, you are building habits of thinking that will serve you in any career you choose.</p>
+                <p>To our new members: you do not need to be an expert to join, only willing to learn. To our returning members: I encourage you to mentor, lead and inspire those who follow.</p>
+                <p>I look forward to seeing your ideas, your enterprise and your growth throughout the year.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Meet the Team (BOD Members Photo Slots) -->
+      <div class="py-20 bg-slate-50" data-home-section="members">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div class="text-center max-w-2xl mx-auto mb-14">
+            <span class="text-blue-800 font-bold text-sm uppercase tracking-wider" data-home-field="eyebrow">Leadership</span>
+            <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 mt-2 mb-3" data-home-field="title">Meet the Team (Board of Directors)</h2>
+            <p class="text-slate-600 text-sm" data-home-field="body">Dedicated leaders guiding our club's vision, projects, and community partnerships. Click a portrait to see their role details.</p>
+          </div>
+          <div id="home-members-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6"></div>
+          <div class="mt-8 text-center"><button type="button" data-home-cta="primary" onclick="navigateTo('members')" class="text-blue-800 font-bold hover:underline">Meet the committee →</button></div>
+        </div>
+      </div>
+
+      <!-- Contact form shown directly on the homepage -->
+      <div id="home-contact" class="py-16 bg-[#0b1938]" data-home-section="contact">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div class="text-center mb-12">
+            <span class="text-white font-bold text-sm uppercase tracking-wider" data-home-field="eyebrow">Get In Touch</span>
+            <h2 class="text-4xl font-extrabold text-white mt-1" data-home-field="title">Contact Us</h2>
+            <p class="text-white/80 mt-3" data-home-field="body"></p>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-10 bg-white p-8 sm:p-10 rounded-3xl shadow-sm border border-slate-100">
+            <div class="space-y-6">
+              <h3 class="text-2xl font-bold text-slate-900" data-home-card-title="0">Club Office &amp; Socials</h3>
+              <p class="text-slate-600 text-sm" data-home-card-body="0">Have a question, partnership proposal, or community project idea? Reach out to our executive board.</p>
+              <div class="space-y-4 text-sm">
+                <div id="contact-address-entry"><strong class="text-slate-900 block">Address:</strong> <span data-site-setting="contact_address">CCRC, Balkumari, Lalitpur, Nepal</span></div>
+                <div id="contact-email-entry"><strong class="text-slate-900 block">Email:</strong> <a data-site-setting="contact_email" data-site-setting-link="contact_email" href="mailto:ccrcebs25@gmail.com" class="hover:underline">ccrcebs25@gmail.com</a></div>
+                <div id="contact-phone-entry"><strong class="text-slate-900 block">Phone:</strong> <a data-site-setting="contact_phone" data-site-setting-link="contact_phone" href="tel:+9779849319082" class="hover:underline">+977 984-9319082</a></div>
+                <div class="pt-2 flex gap-4">
+                  <a data-site-social="facebook_url" href="https://www.facebook.com/share/195ZUF37Gx/" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-lg bg-blue-50 text-blue-800 font-semibold hover:bg-blue-100">Facebook</a>
+                  <a data-site-social="instagram_url" href="https://www.instagram.com/ccrc_ebs/" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-lg bg-pink-50 text-pink-700 font-semibold hover:bg-pink-100">Instagram</a>
+                </div>
+              </div>
+            </div>
+            <form id="contact-form" onsubmit="handleContactForm(event)" class="space-y-4" novalidate>
+              <div aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden">
+                <label for="contact-website">Leave this field empty</label>
+                <input id="contact-website" name="website" type="text" tabindex="-1" autocomplete="off" readonly>
+              </div>
+              <input name="submit_token" type="hidden">
+              <label class="sr-only" for="contact-name">Your name</label>
+              <input id="contact-name" name="full_name" type="text" required minlength="2" maxlength="120" autocomplete="name" placeholder="Your Name" aria-describedby="contact-name-error" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm">
+              <p id="contact-name-error" class="hidden text-sm font-semibold text-red-700" data-field-error="full_name" aria-live="assertive"></p>
+              <label class="sr-only" for="contact-email">Your email</label>
+              <input id="contact-email" name="email" type="email" required maxlength="254" autocomplete="email" placeholder="Your Email" aria-describedby="contact-email-error" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm">
+              <p id="contact-email-error" class="hidden text-sm font-semibold text-red-700" data-email-error-for="contact-email" data-field-error="email" aria-live="assertive"></p>
+              <label class="sr-only" for="contact-subject">Subject</label>
+              <input id="contact-subject" name="subject" type="text" required minlength="3" maxlength="180" placeholder="Subject" aria-describedby="contact-subject-error" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm">
+              <p id="contact-subject-error" class="hidden text-sm font-semibold text-red-700" data-field-error="subject" aria-live="assertive"></p>
+              <label class="sr-only" for="contact-message">Your message</label>
+              <textarea id="contact-message" name="message" rows="4" required minlength="15" maxlength="5000" placeholder="Your Message" aria-describedby="contact-message-error" class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm"></textarea>
+              <p id="contact-message-error" class="hidden text-sm font-semibold text-red-700" data-field-error="message" aria-live="assertive"></p>
+              <button type="submit" data-home-field="primary_cta_label" class="w-full py-3.5 rounded-xl bg-blue-900 hover:bg-blue-800 text-white font-bold text-sm transition">Send Message</button>
+              <p id="contact-msg" class="hidden text-sm font-semibold" role="status" aria-live="assertive" aria-atomic="true"></p>
+            </form>
+          </div>
+          <div data-cms-section="contact" class="hidden mt-12">
+            <h2 class="text-3xl font-bold text-slate-900 mb-6">Contact information</h2>
+            <div data-cms-grid class="grid grid-cols-1 md:grid-cols-2 gap-6"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. ABOUT PAGE ==================== -->
+    <section id="about" class="page-section py-16">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center max-w-3xl mx-auto mb-14">
+          <span class="text-blue-800 font-bold text-sm uppercase tracking-wider">About Our Society</span>
+          <h1 class="text-4xl font-extrabold text-slate-900 mt-2 mb-4">About CEBS</h1>
+          <p class="text-slate-600">The CCRC Economics and Business Society (CEBS) is a student-led club that promotes economic awareness, entrepreneurship, financial literacy, and professional development among students. Established in 2025, CEBS promotes economics, finance, entrepreneurship, business awareness, and practical learning through student-focused initiatives. Its motto is “Where Ideas Meet Impact.”</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-10 items-center mb-16">
+          <img src="assets/group.jpeg" alt="CCRC Economics and Business Society members" class="rounded-3xl shadow-lg" loading="lazy">
+          <div class="space-y-5">
+            <h2 class="text-2xl font-bold text-slate-900">Our Story & Impact</h2>
+            <p class="text-slate-600 leading-relaxed">
+              Although it has only been a year, CEBS has successfully collaborated with organizations including Robotics Association Nepal (RAN), NAASA Securities, Techspire, Presidential Graduate School, and Paakshala. These partnerships have helped us conduct programs such as Shark Tank Volume 1 and Volume 2, entrepreneurship boot camps, business quiz competitions, and many more.
+            </p>
+          </div>
+        </div>
+        <div data-cms-section="about" class="hidden mt-12">
+          <h2 class="text-3xl font-bold text-slate-900 mb-6">More about CEBS</h2>
+          <div data-cms-grid class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. EVENTS PAGE ==================== -->
+    <section id="events" class="page-section standalone-events-section py-16">
+      <div class="standalone-events-container max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="standalone-events-heading flex flex-col sm:flex-row sm:items-center justify-between mb-10 gap-4">
+          <div>
+            <span class="text-blue-800 font-bold text-sm uppercase tracking-wider">Activities</span>
+            <h1 class="text-4xl font-extrabold text-slate-900 mt-1">Club Events & Programs</h1>
+          </div>
+          <div class="standalone-event-filters flex gap-2">
+            <button onclick="renderEvents('all')" class="px-4 py-2 rounded-xl bg-blue-900 text-white text-sm font-semibold">All</button>
+            <button onclick="renderEvents('upcoming')" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50">Upcoming</button>
+            <button onclick="renderEvents('past')" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50">Past</button>
+          </div>
+        </div>
+        <div id="events-grid" class="standalone-events-grid grid grid-cols-1 md:grid-cols-2 gap-6"></div>
+        <div data-cms-section="events" class="hidden mt-12">
+          <h2 class="text-3xl font-bold text-slate-900 mb-6">Event information</h2>
+          <div data-cms-grid class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="event-detail" class="page-section standalone-event-detail" aria-live="polite">
+      <div id="event-detail-content" class="standalone-event-detail-inner"></div>
+    </section>
+
+    <!-- ==================== 4. MEMBERS PAGE ==================== -->
+    <section id="members" class="page-section py-16">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col md:flex-row md:items-center justify-between mb-10 gap-4">
+          <div>
+            <span class="text-blue-800 font-bold text-sm uppercase tracking-wider">Directory</span>
+            <h1 class="text-4xl font-extrabold text-slate-900 mt-1">Our Club Members</h1>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-3">
+            <input id="member-search" oninput="renderMembers()" type="text" placeholder="Search name or role..."
+                   class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:border-blue-800">
+            <label class="sr-only" for="member-year-filter">Filter members by BS year</label>
+            <select id="member-year-filter" aria-label="Filter members by BS year" class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm">
+              <option value="2082">BS 2083</option>
+            </select>
+            <select id="member-filter" onchange="renderMembers()" class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm">
+              <option value="all">All Positions</option>
+            </select>
+          </div>
+        </div>
+        <p class="member-click-hint">Click a member’s picture to flip it and view their details.</p>
+        <div id="members-grid" class="members-grid"></div>
+        <div data-cms-section="members" class="hidden mt-12">
+          <h2 class="text-3xl font-bold text-slate-900 mb-6">Directory updates</h2>
+          <div data-cms-grid class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. PHOTO & VIDEO GALLERY PAGE ==================== -->
+    <section id="gallery" class="page-section py-16">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between mb-10 gap-4">
+          <div>
+            <span class="text-blue-800 font-bold text-sm uppercase tracking-wider">Memories</span>
+            <h1 class="text-4xl font-extrabold text-slate-900 mt-1">Photo & Video Gallery</h1>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="loadGallery('all')" class="px-4 py-2 rounded-xl bg-blue-900 text-white text-sm font-semibold">All Media</button>
+            <button onclick="loadGallery('photo')" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold">Photos</button>
+            <button onclick="loadGallery('video')" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold">Videos</button>
+          </div>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-3 mb-6">
+          <label class="sr-only" for="gallery-search">Search gallery</label>
+          <input id="gallery-search" type="search" placeholder="Search gallery media…" class="flex-1 px-4 py-3 rounded-xl bg-white border border-slate-200 text-sm">
+          <label class="sr-only" for="gallery-category-filter">Filter gallery category</label>
+          <select id="gallery-category-filter" class="px-4 py-3 rounded-xl bg-white border border-slate-200 text-sm">
+            <option value="all">All categories</option>
+          </select>
+        </div>
+        <div id="gallery-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+        <button id="gallery-load-more" type="button" class="hidden mx-auto mt-8 px-6 py-3 rounded-xl bg-blue-900 text-white font-semibold">Load more media</button>
+        <div data-cms-section="gallery" class="hidden mt-12">
+          <h2 class="text-3xl font-bold text-slate-900 mb-6">Gallery notes</h2>
+          <div data-cms-grid class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 6. NEWS & ANNOUNCEMENTS ==================== -->
+    <section id="news" class="page-section py-16">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center max-w-3xl mx-auto mb-10">
+          <span class="text-blue-800 font-bold text-sm uppercase tracking-wider">Society updates</span>
+          <h1 class="text-4xl font-extrabold text-slate-900 mt-2 mb-4">News &amp; Announcements</h1>
+          <p class="text-slate-600">Updates, stories, and announcements from the CCRC Economics and Business Society.</p>
+        </div>
+        <div class="flex flex-col md:flex-row gap-3 mb-6">
+          <label class="sr-only" for="news-search">Search news</label>
+          <input id="news-search" type="search" placeholder="Search announcements…" class="flex-1 px-4 py-3 rounded-xl bg-white border border-slate-200 text-sm">
+          <label class="sr-only" for="news-category-filter">Filter news category</label>
+          <select id="news-category-filter" class="px-4 py-3 rounded-xl bg-white border border-slate-200 text-sm">
+            <option value="all">All categories</option>
+          </select>
+        </div>
+        <p id="news-count" class="text-sm text-slate-600 mb-5" aria-live="polite"></p>
+        <div id="news-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+        <p id="news-empty" class="hidden text-center py-12 text-slate-600">No announcements match your search.</p>
+        <button id="news-load-more" type="button" class="hidden mx-auto mt-8 px-6 py-3 rounded-xl bg-blue-900 text-white font-semibold">Load more announcements</button>
+        <div data-cms-section="news" class="hidden mt-12">
+          <h2 class="text-3xl font-bold text-slate-900 mb-6">More society updates</h2>
+          <div data-cms-grid class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 7. TECHNOLOGY STACK & ENGINEERING HUB ==================== -->
+    <section id="technology" class="page-section py-16">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center max-w-3xl mx-auto mb-10">
+          <span class="text-blue-800 font-bold text-sm uppercase tracking-wider">Learn by exploring</span>
+          <h1 class="text-4xl font-extrabold text-slate-900 mt-2 mb-4">Technology Stack &amp; Engineering Hub</h1>
+          <p class="text-slate-600">An educational directory of technologies used across modern software engineering. This directory is for learning; it does not claim that every technology is integrated into the CCRC EBS website.</p>
+        </div>
+        <div class="flex flex-col md:flex-row gap-3 mb-6">
+          <label class="sr-only" for="technology-search">Search technologies</label>
+          <input id="technology-search" type="search" placeholder="Search by name, use case, or description…" class="flex-1 px-4 py-3 rounded-xl bg-white border border-slate-200 text-sm" autocomplete="off">
+          <label class="sr-only" for="technology-category">Filter category</label>
+          <select id="technology-category" class="px-4 py-3 rounded-xl bg-white border border-slate-200 text-sm">
+            <option value="all">All categories</option>
+            <option value="Frontend Technologies">Frontend Technologies</option>
+            <option value="Backend Programming Languages">Backend Programming Languages</option>
+            <option value="Databases &amp; Query Languages">Databases &amp; Query Languages</option>
+            <option value="Web Servers &amp; Reverse Proxies">Web Servers &amp; Reverse Proxies</option>
+            <option value="API Data Formats, Styling &amp; Scripting Helpers">API Data Formats, Styling &amp; Scripting Helpers</option>
+            <option value="DevOps, Containers, IaC &amp; Automation">DevOps, Containers, IaC &amp; Automation</option>
+          </select>
+        </div>
+        <p id="technology-count" class="text-sm text-slate-600 mb-5" aria-live="polite"></p>
+        <div id="technology-categories" class="flex flex-wrap gap-2 mb-8" aria-label="Technology categories"></div>
+        <div id="technology-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+        <p id="technology-empty" class="hidden text-center py-12 text-slate-600">No technologies match the current search.</p>
+        <div data-cms-section="technology" class="hidden mt-12">
+          <h2 class="text-3xl font-bold text-slate-900 mb-6">Engineering hub updates</h2>
+          <div data-cms-grid class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 8. JOIN US PAGE ==================== -->
+    <section id="join" class="page-section py-12 sm:py-16">
+      <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="bg-white p-8 sm:p-12 rounded-3xl shadow-sm border border-blue-950">
+          <div class="text-center mb-10">
+            <span class="text-blue-950 font-bold text-sm uppercase tracking-wider">Membership Application</span>
+            <h1 class="text-4xl sm:text-5xl font-extrabold text-blue-950 mt-2">Become a Club Member</h1>
+            <p class="text-blue-950 text-base mt-2">Fill out the form below to apply for membership and join our upcoming initiatives.</p>
+          </div>
+          <form id="membership-form" onsubmit="handleFullJoin(event)" class="space-y-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div>
+                <label for="application-name" class="block text-sm font-bold text-blue-950 uppercase mb-2">Full Name *</label>
+                <input id="application-name" name="full_name" type="text" required maxlength="120" autocomplete="name" class="w-full px-4 py-4 rounded-2xl border border-blue-950 text-base">
+              </div>
+              <div>
+                <label for="application-email" class="block text-sm font-bold text-blue-950 uppercase mb-2">Email Address *</label>
+                <input id="application-email" name="email" type="email" required maxlength="254" autocomplete="email" class="w-full px-4 py-4 rounded-2xl border border-blue-950 text-base">
+                <p class="hidden mt-1 text-sm font-semibold text-red-700" data-email-error-for="application-email">Invalid email address</p>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div>
+                <label for="application-phone" class="block text-sm font-bold text-blue-950 uppercase mb-2">Phone Number *</label>
+                <input id="application-phone" name="phone" type="tel" required maxlength="40" autocomplete="tel" class="w-full px-4 py-4 rounded-2xl border border-blue-950 text-base">
+              </div>
+              <div>
+                <label for="application-interest" class="block text-sm font-bold text-blue-950 uppercase mb-2">Area of Interest</label>
+                <select id="application-interest" name="interest" class="w-full px-4 py-4 rounded-2xl border border-blue-950 text-base">
+                  <option>Community Service & Relief</option>
+                  <option>Event Management</option>
+                  <option>Media, Photography & Design</option>
+                  <option>Environment & Sustainability</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label for="application-motivation" class="block text-sm font-bold text-blue-950 uppercase mb-2">Why do you want to join our club?</label>
+              <textarea id="application-motivation" name="motivation" rows="4" maxlength="3000" class="w-full px-4 py-4 rounded-2xl border border-blue-950 text-base"></textarea>
+            </div>
+            <label class="flex items-start gap-3 text-sm text-blue-950">
+              <input name="privacy_agreement" type="checkbox" required class="mt-1">
+              <span>I agree that CCRC EBS may use these details to review my membership application and contact me about its status.</span>
+            </label>
+            <button type="submit" class="w-full py-5 rounded-2xl bg-blue-950 hover:bg-blue-900 text-white font-extrabold text-lg shadow-md transition">
+              Submit Membership Application
+            </button>
+            <p id="full-join-msg" class="hidden text-center font-bold p-3 rounded-xl" role="status" aria-live="polite"></p>
+          </form>
+          <details id="application-tracker" class="mt-8 border-t border-blue-950 pt-5">
+            <summary class="cursor-pointer text-sm font-semibold text-blue-950">Already applied? Track your application</summary>
+            <div class="mt-4">
+              <label for="application-track-id" class="block text-sm font-bold text-blue-950 uppercase mb-2">Application reference ID</label>
+              <div class="flex flex-col sm:flex-row gap-3">
+                <input id="application-track-id" type="text" maxlength="40" placeholder="Application reference ID" class="flex-1 px-4 py-3 rounded-xl border border-blue-950 text-sm">
+                <button type="button" onclick="trackApplication()" class="px-5 py-3 rounded-xl border border-blue-950 text-blue-950 font-semibold">Check status</button>
+              </div>
+              <p id="application-track-msg" class="hidden mt-2 text-sm" role="status" aria-live="polite"></p>
+            </div>
+          </details>
+        </div>
+        <div data-cms-section="join" class="hidden mt-12">
+          <h2 class="text-3xl font-bold text-slate-900 mb-6">Membership information</h2>
+          <div data-cms-grid class="grid grid-cols-1 md:grid-cols-2 gap-6"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Lightbox Modal for Gallery -->
+  <div id="lightbox-modal" class="hidden fixed inset-0 z-50 bg-slate-950/90 flex items-center justify-center p-4">
+    <div class="max-w-4xl w-full relative">
+      <button onclick="closeLightbox()" class="absolute -top-10 right-0 text-white text-sm font-bold hover:text-amber-400">✕ Close</button>
+      <div id="lightbox-content"></div>
+      <p id="lightbox-caption" class="text-white text-center mt-4 font-semibold"></p>
+    </div>
+  </div>
+
+  <dialog id="event-registration-dialog" class="standalone-registration-dialog" aria-labelledby="event-registration-title">
+    <div class="standalone-registration-content">
+      <button id="event-registration-close" class="standalone-dialog-close" type="button" aria-label="Close event registration">×</button>
+      <span class="standalone-event-eyebrow">Event Registration</span>
+      <h2 id="event-registration-title"></h2>
+      <p class="standalone-registration-intro">Your details will be submitted for this event.</p>
+      <form id="event-registration-form" class="standalone-registration-form">
+        <label for="event-registration-name">Full name</label>
+        <input id="event-registration-name" name="full_name" type="text" required minlength="2" maxlength="120" autocomplete="name">
+        <label for="event-registration-email">Email</label>
+        <input id="event-registration-email" name="email" type="email" required maxlength="254" autocomplete="email">
+        <p class="hidden text-sm font-semibold text-red-700" data-email-error-for="event-registration-email">Invalid email address</p>
+        <div class="space-y-2" data-email-verification-for="event-registration-email">
+          <button type="button" data-email-send class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold">Send verification code</button>
+          <label class="block">Six-digit email code<input type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" data-email-code></label>
+          <button type="button" data-email-verify disabled class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50">Verify code</button>
+          <input type="hidden" name="verification_token" data-email-token>
+          <p data-email-status role="status" aria-live="polite"></p>
+        </div>
+        <label for="event-registration-phone">Phone (optional)</label>
+        <input id="event-registration-phone" name="phone" type="tel" maxlength="40" autocomplete="tel">
+        <button class="standalone-register-submit" type="submit">Submit registration</button>
+        <p id="event-registration-message" role="status" aria-live="polite"></p>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- FOOTER -->
+  <footer class="ebs-footer">
+    <div class="ebs-footer-inner">
+      <div class="ebs-footer-main">
+        <div class="ebs-footer-identity">
+          <a href="#home" onclick="navigateTo('home'); return false;" class="ebs-footer-brand">
+            <img data-site-setting-image="logo_url" src="assets/logo.jpeg" alt="Economics And Business Society logo" class="ebs-footer-logo" />
+            <span data-site-setting="site_name">Economics And Business Society</span>
+          </a>
+          <p class="ebs-footer-description" data-site-setting="footer_description">
+            Official website of CCRC Economics And Business Society club. Learn practical skills, share ideas and build confidence alongside your peers. Join a friendly community of students learning, debating and growing together.
+          </p>
+          <div class="ebs-footer-socials" aria-label="Social media">
+            <a data-site-social="facebook_url" href="https://www.facebook.com/share/195ZUF37Gx/" target="_blank" rel="noopener noreferrer" aria-label="Facebook" class="ebs-footer-social-link">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 21v-8.2h2.8l.4-3.2h-3.2v-2c0-.9.3-1.6 1.6-1.6h1.7V3.1c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3v2.3H7.3v3.2h2.8V21h3.4z" /></svg>
+            </a>
+            <a data-site-social="instagram_url" href="https://www.instagram.com/ccrc_ebs/" target="_blank" rel="noopener noreferrer" aria-label="Instagram" class="ebs-footer-social-link">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><circle cx="12" cy="12" r="4" /><circle class="ebs-footer-instagram-dot" cx="17.7" cy="6.7" r="1" /></svg>
+            </a>
+          </div>
+        </div>
+
+        <nav id="public-footer-navigation" class="ebs-footer-navigation" aria-label="Footer navigation">
+          <h2 class="ebs-footer-heading" data-site-setting="footer_navigation_heading">Navigation</h2>
+          <a href="#home" onclick="navigateTo('home'); return false;">Home</a>
+          <a href="#events" onclick="navigateTo('events'); return false;">Events</a>
+          <a href="#members" onclick="navigateTo('members'); return false;">Our Team</a>
+          <a href="#join" onclick="navigateTo('join'); return false;">Join Club</a>
+        </nav>
+
+        <div class="ebs-footer-contact">
+          <h2 class="ebs-footer-heading" data-site-setting="footer_contact_heading">Get in touch</h2>
+          <div class="ebs-footer-contact-row">
+            <span class="ebs-footer-contact-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2" /><path d="m4.5 7 7.5 6 7.5-6" /></svg>
+            </span>
+            <div>
+              <span class="ebs-footer-label">Email</span>
+              <a data-site-setting-link="contact_email" href="mailto:ccrcebs25@gmail.com">ccrcebs25@gmail.com</a>
+            </div>
+          </div>
+          <div class="ebs-footer-contact-row">
+            <span class="ebs-footer-contact-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M19 10.2c0 5-7 11-7 11s-7-6-7-11a7 7 0 1 1 14 0Z" /><circle cx="12" cy="10" r="2.3" /></svg>
+            </span>
+            <div>
+              <span class="ebs-footer-label">Location</span>
+              <address class="ebs-footer-address">
+                <a data-site-setting-link="college_url" href="https://ccrc.edu.np/" target="_blank" rel="noopener noreferrer">CCRC</a>, <span data-site-setting="contact_address">Balkumari, Lalitpur, Nepal</span>
+              </address>
+            </div>
+          </div>
+          <div class="ebs-footer-contact-row" data-footer-phone-row>
+            <span class="ebs-footer-contact-icon" aria-hidden="true">☎</span>
+            <div><span class="ebs-footer-label">Phone</span><a data-site-setting-link="contact_phone" href="tel:+9779849319082">+977 984-9319082</a></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ebs-footer-bottom">
+        <p>
+          <span data-site-setting="footer_copyright">© 2026 Economics And Business Society. All rights reserved.</span>
+          <span class="ebs-footer-credit-separator">|</span>
+          <a data-site-credit href="https://www.instagram.com/aadi_32121/" target="_blank" rel="noopener noreferrer">Designed and developed by Aaditya Kumar Pandey</a>
+        </p>
+        <a data-site-setting-link="college_url" href="https://ccrc.edu.np/" target="_blank" rel="noopener noreferrer" aria-label="Visit Capital College and Research Center website" class="ebs-footer-college-link">
+          <img data-site-setting-image="college_logo_url" src="assets/CCRCLogo.webp" alt="Capital College and Research Center" class="ebs-footer-college-logo" />
+        </a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="js/app.js?v=20261220"></script>
+</body>
+</html>
