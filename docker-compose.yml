@@ -6,8 +6,12 @@ services:
       POSTGRES_DB: ccrc_ebs
       POSTGRES_USER: ccrc_ebs
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
+      MIGRATION_DB_PASSWORD: ${MIGRATION_DB_PASSWORD:?Set MIGRATION_DB_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/10-application-roles.sh:/docker-entrypoint-initdb.d/10-application-roles.sh:ro
+      - ./infrastructure/postgres/application-roles.sql:/docker-entrypoint-initdb.d/application-roles.sql.template:ro
     networks:
       - ccrc_internal
     healthcheck:
@@ -19,9 +23,11 @@ services:
   cache:
     image: redis:7.4-alpine
     restart: unless-stopped
-    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    command: ["redis-server", "--save", "60", "1", "--appendonly", "yes", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
     networks:
       - ccrc_internal
+    volumes:
+      - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -36,7 +42,8 @@ services:
     networks:
       - ccrc_internal
     environment:
-      DATABASE_URL: postgresql+psycopg://ccrc_ebs:${POSTGRES_PASSWORD}@database:5432/ccrc_ebs
+      DATABASE_URL: postgresql+psycopg://ccrc_app:${APP_DB_PASSWORD}@database:5432/ccrc_ebs
+      MIGRATION_DATABASE_URL: postgresql+psycopg://ccrc_migrator:${MIGRATION_DB_PASSWORD}@database:5432/ccrc_ebs
       DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
       DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-5}
       DB_POOL_TIMEOUT_SECONDS: ${DB_POOL_TIMEOUT_SECONDS:-10}
@@ -53,10 +60,18 @@ services:
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
       MEDIA_DIRECTORY: /var/lib/ccrc-media
       MEDIA_MAX_STORAGE_BYTES: ${MEDIA_MAX_STORAGE_BYTES:-10737418240}
+      FILE_STORAGE_BACKEND: ${FILE_STORAGE_BACKEND:-local}
+      FILE_UPLOAD_MAX_BYTES: ${FILE_UPLOAD_MAX_BYTES:-10485760}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_REGION: ${S3_REGION:-}
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
       FORWARDED_ALLOW_IPS: ${NGINX_PROXY_IP:-172.30.0.4}
     volumes:
       - media_data:/var/lib/ccrc-media
@@ -71,6 +86,31 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+
+  worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    command: ["python", "-m", "backend.app.worker"]
+    networks:
+      - ccrc_internal
+    environment:
+      DATABASE_URL: postgresql+psycopg://ccrc_app:${APP_DB_PASSWORD}@database:5432/ccrc_ebs
+      REDIS_URL: redis://cache:6379/0
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+    depends_on:
+      database:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
 
   nginx:
     build:
@@ -89,6 +129,7 @@ services:
 volumes:
   postgres_data:
   media_data:
+  redis_data:
 
 networks:
   ccrc_internal:

@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import csv
 from contextlib import asynccontextmanager
+from html import escape as xml_escape
 import io
 import json
 import math
@@ -17,7 +18,6 @@ from pathlib import Path
 from typing import BinaryIO, Literal
 from urllib.parse import urlparse
 from uuid import uuid4
-from xml.sax.saxutils import escape as xml_escape
 
 import anyio
 from argon2 import PasswordHasher
@@ -47,8 +47,7 @@ from .authorization import (
 )
 from .database import Base, engine, get_db
 from .email_service import notify_application_status, notify_contact_message, notify_contact_reply, notify_event_registration, notify_new_application, notify_password_reset
-from .email_service import send_registration_otp
-from .email_validation import EmailDomainError, EmailDomainUnavailable, validate_contact_email, validate_registration_email
+from .email_validation import EmailDomainError, validate_contact_email
 from .homepage_defaults import DEFAULT_HOMEPAGE_SECTIONS
 from .member_ordering import member_ordering
 from .models import (
@@ -65,13 +64,15 @@ from .models import (
     EventTask,
     MemberProfile,
     EventRegistration,
-    EmailVerification,
     GalleryCategory,
     GalleryItem,
     Member,
     MemberYear,
     MembershipApplication,
     Notification,
+    SupportTicket,
+    SupportTicketMessage,
+    BackgroundJob,
     PasswordResetToken,
     Role,
     RolePermission,
@@ -82,6 +83,7 @@ from .models import (
 from .observability import MetricsRoute, RequestMetrics, RequestMetricsMiddleware
 from .reporting import build_report, render_csv, render_pdf, render_xlsx
 from .rbac_catalog import CUSTOM_ROLE_FORBIDDEN_PERMISSIONS, PERMISSION_DESCRIPTIONS, ROLE_LABELS
+from .worker import WORKER_HEARTBEAT_KEY
 from .schemas import (
     ApplicationCreate,
     ApplicationStatusUpdate,
@@ -108,11 +110,12 @@ from .schemas import (
     MemberYearCreate,
     MemberProfileUpdate,
     MemberRegistrationCreate,
-    EmailOTPRequest,
-    EmailOTPVerify,
     PasswordChange,
     PasswordResetComplete,
     PasswordResetRequest,
+    SupportTicketCreate,
+    SupportTicketReplyCreate,
+    SupportTicketUpdate,
     HomepageUpdate,
     SiteContentCreate,
     SiteSettingsUpdate,
@@ -196,7 +199,7 @@ except ValueError as exc:
 if not 1 <= SMTP_PORT <= 65535:
     raise RuntimeError("SMTP_PORT must be an integer between 1 and 65535")
 SMTP_HOST = os.getenv("SMTP_HOST", "").strip()
-EMAIL_FROM = os.getenv("EMAIL_FROM", "").strip()
+EMAIL_FROM = os.getenv("SMTP_FROM_EMAIL", "").strip() or os.getenv("EMAIL_FROM", "").strip()
 SMTP_USERNAME = os.getenv("SMTP_USERNAME", "").strip()
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 REDIS_URL = os.getenv("REDIS_URL", "").strip()
@@ -227,20 +230,21 @@ if ENVIRONMENT == "production":
         public_url.scheme != "https"
         or not public_host
         or public_host in {"localhost", "127.0.0.1"}
-        or "example" in public_host
+        or any(marker in public_host for marker in ("example", "replace", "placeholder", "change-me", "changeme"))
         or public_host not in ALLOWED_HOSTS
     ):
         raise RuntimeError("Production requires an HTTPS PUBLIC_BASE_URL whose hostname is listed in ALLOWED_HOSTS")
-    email_sender = parseaddr(EMAIL_FROM)[1]
+    configured_sender = EMAIL_FROM
+    email_sender = parseaddr(configured_sender)[1]
     placeholder_markers = ("example", "placeholder", "replace", "change-me", "changeme")
     if (
         not SMTP_HOST
-        or not EMAIL_FROM
+        or not configured_sender
         or not email_sender
         or "@" not in email_sender
         or email_sender.startswith("@")
         or email_sender.endswith("@")
-        or any(marker in f"{SMTP_HOST} {EMAIL_FROM}".lower() for marker in placeholder_markers)
+        or any(marker in f"{SMTP_HOST} {configured_sender}".lower() for marker in placeholder_markers)
     ):
         raise RuntimeError("Production requires a real SMTP_HOST and valid EMAIL_FROM for verification and recovery mail")
     if bool(SMTP_USERNAME) != bool(SMTP_PASSWORD):
@@ -252,13 +256,16 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 password_hasher = PasswordHasher()
 request_windows: dict[str, deque[float]] = defaultdict(deque)
 member_registration_windows: dict[str, deque[float]] = defaultdict(deque)
-email_otp_request_windows: dict[str, deque[float]] = defaultdict(deque)
-email_otp_verify_windows: dict[str, deque[float]] = defaultdict(deque)
 email_registration_windows: dict[str, deque[float]] = defaultdict(deque)
+support_ticket_email_windows: dict[str, deque[float]] = defaultdict(deque)
 application_status_windows: dict[str, deque[float]] = defaultdict(deque)
 login_windows: dict[str, deque[float]] = defaultdict(deque)
 password_reset_windows: dict[str, deque[float]] = defaultdict(deque)
 password_reset_completion_windows: dict[str, deque[float]] = defaultdict(deque)
+file_upload_windows: dict[str, deque[float]] = defaultdict(deque)
+short_redirect_windows: dict[str, deque[float]] = defaultdict(deque)
+chat_conversation_windows: dict[str, deque[float]] = defaultdict(deque)
+chat_message_windows: dict[str, deque[float]] = defaultdict(deque)
 rate_limit_redis = Redis.from_url(REDIS_URL, socket_connect_timeout=1, socket_timeout=1, decode_responses=True) if REDIS_URL else None
 MAX_IMAGE_PIXELS = 20_000_000
 MAX_IMAGE_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -337,13 +344,16 @@ def _allow_request(request: Request, bucket: dict[str, deque[float]], limit: int
         bucket_names = {
             id(request_windows): "public-submissions",
             id(member_registration_windows): "member-registration",
-            id(email_otp_request_windows): "email-otp-request",
-            id(email_otp_verify_windows): "email-otp-verify",
             id(email_registration_windows): "email-registration",
+            id(support_ticket_email_windows): "support-ticket-email",
             id(application_status_windows): "application-status",
             id(login_windows): "login",
             id(password_reset_windows): "password-reset",
             id(password_reset_completion_windows): "password-reset-completion",
+            id(file_upload_windows): "file-upload",
+            id(short_redirect_windows): "short-redirect",
+            id(chat_conversation_windows): "chat-conversation",
+            id(chat_message_windows): "chat-message",
         }
         bucket_name = bucket_names.get(id(bucket), "requests")
         key = f"ccrc:rate:{_digest(bucket_name + ':' + address)}"
@@ -386,11 +396,7 @@ def _allow_email_action(email: str, action: str, limit: int, window_seconds: int
         except RedisError:
             if ENVIRONMENT == "production":
                 raise HTTPException(status_code=503, detail="Request protection is temporarily unavailable") from None
-    bucket = {
-        "request": email_otp_request_windows,
-        "verify": email_otp_verify_windows,
-        "register": email_registration_windows,
-    }[action]
+    bucket = support_ticket_email_windows
     now = time.monotonic()
     attempts = bucket[email]
     while attempts and now - attempts[0] > window_seconds:
@@ -399,42 +405,18 @@ def _allow_email_action(email: str, action: str, limit: int, window_seconds: int
         raise HTTPException(status_code=429, detail="Too many requests. Please try again later.")
     attempts.append(now)
 
-
-def _validate_registration_address(value: str) -> str:
-    try:
-        return validate_registration_email(value)
-    except EmailDomainError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from None
-    except EmailDomainUnavailable as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from None
-
-
 def _require_super_administrator(user: User) -> None:
     if user.role != "super_administrator":
         raise HTTPException(status_code=403, detail="Only a Super Administrator can manage privileged accounts")
 
-
-def _consume_email_verification(db: Session, email: str, token: str, now: datetime) -> None:
-    result = db.execute(
-        update(EmailVerification)
-        .where(
-            EmailVerification.email == email,
-            EmailVerification.grant_hash == _digest(token),
-            EmailVerification.verified_at.is_not(None),
-            EmailVerification.verified_at >= now - timedelta(minutes=10),
-            EmailVerification.verified_at <= now,
-            EmailVerification.expires_at > now,
-            EmailVerification.consumed_at.is_(None),
-        )
-        .values(consumed_at=now)
-        .execution_options(synchronize_session=False)
-    )
-    if result.rowcount != 1:
-        raise HTTPException(status_code=403, detail="Verify this email address before submitting.")
-
-
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _audit_timestamp_text(value: datetime) -> str:
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
 def _session_expired(expires_at: datetime) -> bool:
@@ -452,17 +434,40 @@ def _record_activity(
     metadata: dict | None = None,
 ) -> None:
     audit_metadata = dict(metadata or {})
-    actor = db.get(User, user_id)
+    actor = db.get(User, user_id) if user_id is not None else None
     if actor:
         audit_metadata.setdefault("actor_email", actor.email)
         audit_metadata.setdefault("actor_name", actor.display_name)
         audit_metadata.setdefault("actor_login_id", actor.login_id)
+    db.flush()
+    previous = db.execute(
+        select(ActivityLog.entry_hash)
+        .where(ActivityLog.entry_hash.is_not(None))
+        .order_by(ActivityLog.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    now = _utc_now()
+    payload = {
+        "prev": previous or "",
+        "user_id": user_id,
+        "action": action,
+        "entity_type": entity_type,
+        "entity_reference": reference,
+        "metadata": audit_metadata,
+        "created_at": _audit_timestamp_text(now),
+    }
+    entry_hash = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
     db.add(ActivityLog(
         user_id=user_id,
         action=action,
         entity_type=entity_type,
         entity_reference=reference,
         metadata_json=audit_metadata,
+        prev_hash=previous,
+        entry_hash=entry_hash,
+        created_at=now,
     ))
 
 
@@ -626,6 +631,33 @@ def require_csrf(request: Request, user: User = Depends(require_user)) -> User:
     return user
 
 
+def _create_admin_session(
+    db: Session,
+    user: User,
+    response: Response,
+    action: str = "login",
+) -> dict:
+    token = secrets.token_urlsafe(48)
+    csrf_token = secrets.token_urlsafe(32)
+    db.add(AdminSession(
+        token_hash=_digest(token),
+        csrf_hash=_digest(csrf_token),
+        user_id=user.id,
+        expires_at=_utc_now() + timedelta(hours=SESSION_HOURS),
+    ))
+    _record_activity(db, user.id, action, "user", str(user.id))
+    db.commit()
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite="strict",
+        path="/",
+    )
+    return {"data": {"user": _auth_user_payload(db, user), "csrf_token": csrf_token}}
+
+
 def _slugify(value: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
     return slug[:140] or secrets.token_hex(8)
@@ -654,7 +686,7 @@ def _member_payload(member: Member, public: bool = False) -> dict:
         "academic_program": member.academic_program,
         "semester": member.semester,
         "photo_url": member.photo_url,
-        "email": str(member.email) if can_show_contact and member.email else None,
+        "email": str(member.email) if can_show_contact and member.email and (not public or member.email_verified_at is not None) else None,
         "phone": member.phone if can_show_contact else None,
         "social_links": member.social_links or {},
         "is_active": member.is_active,
@@ -664,6 +696,7 @@ def _member_payload(member: Member, public: bool = False) -> dict:
     }
     if not public:
         payload["public_contact"] = member.public_contact
+        payload["email_verified_at"] = member.email_verified_at
     return payload
 
 
@@ -698,12 +731,24 @@ def _event_payload(db: Session, event: Event) -> dict:
             EventRegistration.status == "registered",
         )
     ) or 0
+    now = _utc_now()
+    scheduled_for_publication = (
+        event.status == "scheduled"
+        and event.approval_status == "approved"
+        and event.scheduled_at is not None
+        and _as_utc(event.scheduled_at) <= now
+    )
+    event_start = _as_utc(event.starts_at)
+    event_end = _as_utc(event.ends_at or event.starts_at)
+    event_category = "past" if event_end < now else "ongoing" if event_start <= now else "upcoming"
     return {
         "slug": event.slug,
         "title": event.title,
         "description": event.description,
         "starts_at": event.starts_at,
         "ends_at": event.ends_at,
+        "event_category": event.event_category,
+        "scheduled_at": event.scheduled_at,
         "time_label": event.time_label,
         "location": event.location,
         "image_url": event.image_url,
@@ -711,9 +756,9 @@ def _event_payload(db: Session, event: Event) -> dict:
         "registration_open": event.registration_open,
         "registered_count": registered_count,
         "remaining_capacity": max(event.capacity - registered_count, 0) if event.capacity is not None else None,
-        "status": event.status,
+        "status": "published" if scheduled_for_publication else event.status,
         "approval_status": event.approval_status,
-        "category": "upcoming" if _as_utc(event.starts_at) >= _utc_now() else "past",
+        "category": event_category,
         "created_at": event.created_at,
         "updated_at": event.updated_at,
     }
@@ -990,7 +1035,7 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     health_paths = {"/api/v1/health", "/api/v1/health/live", "/api/v1/health/ready"}
-    if ENVIRONMENT == "production" and request.url.scheme != "https" and request.url.path not in health_paths | {"/metrics"}:
+    if ENVIRONMENT == "production" and request.url.scheme != "https" and request.url.path not in health_paths:
         return JSONResponse(
             status_code=426,
             content={"detail": "HTTPS is required"},
@@ -1001,6 +1046,20 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if ENVIRONMENT == "production":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+    if (
+        ENVIRONMENT == "production"
+        and response.headers.get("content-type", "").partition(";")[0].strip().lower() == "text/html"
+    ):
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; "
+            "form-action 'self'; script-src 'self'; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "img-src 'self' https: blob:; connect-src 'self'; "
+            "font-src 'self' data: https://fonts.gstatic.com; media-src 'self' blob: https:",
+        )
     request_path = request.url.path
     if (
         request_path.startswith(("/api/v1/admin/", "/api/v1/auth/"))
@@ -1019,13 +1078,28 @@ def health_check(db: Session = Depends(get_db)):
     except SQLAlchemyError as exc:
         raise HTTPException(status_code=503, detail="Service temporarily unavailable") from exc
     cache_status = "not_configured"
+    worker_status = "not_configured"
     if rate_limit_redis is not None:
         try:
             rate_limit_redis.ping()
             cache_status = "ok"
+            worker_status = "ok" if rate_limit_redis.ttl(WORKER_HEARTBEAT_KEY) > 0 else "unavailable"
         except RedisError:
             raise HTTPException(status_code=503, detail="Cache service is unavailable") from None
-    return {"data": {"status": "ok", "database": "ok", "cache": cache_status, "version": APP_VERSION}}
+    if ENVIRONMENT == "production" and worker_status != "ok":
+        raise HTTPException(status_code=503, detail="Background worker is unavailable")
+    dead_letters = db.scalar(
+        select(func.count()).select_from(BackgroundJob).where(BackgroundJob.status == "dead_letter")
+    ) or 0
+    return {
+        "data": {
+            "status": "ok",
+            "database": "ok",
+            "cache": cache_status,
+            "worker": {"status": worker_status, "dead_letters": dead_letters},
+            "version": APP_VERSION,
+        }
+    }
 
 
 @app.get("/api/v1/health/live", tags=["system"], include_in_schema=False)
@@ -1034,7 +1108,18 @@ def liveness_check():
 
 
 @app.get("/metrics", tags=["system"], include_in_schema=False)
-def metrics_endpoint():
+def metrics_endpoint(request: Request):
+    if ENVIRONMENT == "production":
+        configured_token = os.getenv("METRICS_TOKEN", "")
+        scheme, separator, supplied_token = request.headers.get("authorization", "").partition(" ")
+        if (
+            not configured_token
+            or not separator
+            or scheme.lower() != "bearer"
+            or not supplied_token
+            or not hmac.compare_digest(supplied_token, configured_token)
+        ):
+            raise HTTPException(status_code=404, detail="Not found")
     return Response(
         content=request_metrics.render(),
         media_type="text/plain; version=0.0.4; charset=utf-8",
@@ -1056,7 +1141,10 @@ def sitemap_xml(db: Session = Depends(get_db)):
     entries = [f"<url><loc>{xml_escape(base_url + path)}</loc></url>" for path in static_routes]
     events = db.scalars(
         select(Event).where(
-            Event.status == "published",
+            or_(
+                Event.status == "published",
+                and_(Event.status == "scheduled", Event.scheduled_at.is_not(None), Event.scheduled_at <= _utc_now()),
+            ),
             Event.approval_status == "approved",
             Event.deleted_at.is_(None),
             _event_has_no_confirmed_registrations(),
@@ -1135,6 +1223,13 @@ def get_admin_dashboard(user: User = Depends(require_user), db: Session = Depend
     require_permission(db, user, "dashboard:view")
     now = _utc_now()
     month_start = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
+    publicly_published = and_(
+        Event.approval_status == "approved",
+        or_(
+            Event.status == "published",
+            and_(Event.status == "scheduled", Event.scheduled_at.is_not(None), Event.scheduled_at <= now),
+        ),
+    )
     counts = {
         "total_users": db.scalar(select(func.count()).select_from(User).where(User.deleted_at.is_(None))) or 0,
         "active_users": db.scalar(select(func.count()).select_from(User).where(User.is_active.is_(True), User.deleted_at.is_(None))) or 0,
@@ -1144,18 +1239,28 @@ def get_admin_dashboard(user: User = Depends(require_user), db: Session = Depend
         "total_applications": db.scalar(select(func.count()).select_from(MembershipApplication)) or 0,
         "total_members": db.scalar(select(func.count()).select_from(Member).where(Member.deleted_at.is_(None))) or 0,
         "active_members": db.scalar(select(func.count()).select_from(Member).where(Member.is_active.is_(True), Member.deleted_at.is_(None))) or 0,
+        "total_administrators": db.scalar(select(func.count()).select_from(User).where(User.role.in_(("administrator", "super_administrator")), User.deleted_at.is_(None))) or 0,
+        "active_administrators": db.scalar(select(func.count()).select_from(User).where(User.role.in_(("administrator", "super_administrator")), User.is_active.is_(True), User.deleted_at.is_(None))) or 0,
         "pending_applications": db.scalar(select(func.count()).select_from(MembershipApplication).where(MembershipApplication.status == "pending")) or 0,
         "approved_applications": db.scalar(select(func.count()).select_from(MembershipApplication).where(MembershipApplication.status == "approved")) or 0,
         "rejected_applications": db.scalar(select(func.count()).select_from(MembershipApplication).where(MembershipApplication.status == "rejected")) or 0,
         "new_applications_this_month": db.scalar(select(func.count()).select_from(MembershipApplication).where(MembershipApplication.created_at >= month_start)) or 0,
         "total_messages": db.scalar(select(func.count()).select_from(ContactMessage)) or 0,
         "total_events": db.scalar(select(func.count()).select_from(Event).where(Event.deleted_at.is_(None))) or 0,
-        "upcoming_events": db.scalar(select(func.count()).select_from(Event).where(Event.status == "published", Event.starts_at >= now, Event.deleted_at.is_(None))) or 0,
+        "published_events": db.scalar(select(func.count()).select_from(Event).where(publicly_published, Event.deleted_at.is_(None))) or 0,
+        "draft_events": db.scalar(select(func.count()).select_from(Event).where(Event.status == "draft", Event.deleted_at.is_(None))) or 0,
+        "scheduled_events": db.scalar(select(func.count()).select_from(Event).where(Event.status == "scheduled", Event.scheduled_at > now, Event.deleted_at.is_(None))) or 0,
+        "archived_events": db.scalar(select(func.count()).select_from(Event).where(Event.status == "archived", Event.deleted_at.is_(None))) or 0,
+        "upcoming_events": db.scalar(select(func.count()).select_from(Event).where(publicly_published, Event.starts_at >= now, Event.deleted_at.is_(None))) or 0,
+        "ongoing_events": db.scalar(select(func.count()).select_from(Event).where(publicly_published, Event.starts_at <= now, Event.ends_at.is_not(None), Event.ends_at >= now, Event.deleted_at.is_(None))) or 0,
+        "past_events": db.scalar(select(func.count()).select_from(Event).where(publicly_published, func.coalesce(Event.ends_at, Event.starts_at) < now, Event.deleted_at.is_(None))) or 0,
         "event_registrations": db.scalar(select(func.count()).select_from(EventRegistration).where(EventRegistration.status == "registered")) or 0,
         "unread_messages": db.scalar(select(func.count()).select_from(ContactMessage).where(ContactMessage.status == "unread")) or 0,
         "gallery_items": db.scalar(select(func.count()).select_from(GalleryItem).where(GalleryItem.deleted_at.is_(None))) or 0,
         "announcements": db.scalar(select(func.count()).select_from(Announcement).where(Announcement.deleted_at.is_(None))) or 0,
         "site_content_items": db.scalar(select(func.count()).select_from(SiteContent).where(SiteContent.deleted_at.is_(None))) or 0,
+        "published_site_content": db.scalar(select(func.count()).select_from(SiteContent).where(SiteContent.is_published.is_(True), SiteContent.deleted_at.is_(None))) or 0,
+        "draft_site_content": db.scalar(select(func.count()).select_from(SiteContent).where(SiteContent.is_published.is_(False), SiteContent.deleted_at.is_(None))) or 0,
     }
     counts["total_records"] = sum(counts[key] for key in (
         "total_users", "total_applications", "total_messages", "total_members", "total_events",
@@ -1280,6 +1385,45 @@ def list_admin_audit(
     }
 
 
+@app.get("/api/v1/admin/audit/verify", tags=["administration", "audit"])
+def verify_admin_audit(
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    require_permission(db, user, "audit:read")
+    previous = ""
+    checked = 0
+    invalid_ids: list[int] = []
+    rows = db.execute(
+        select(ActivityLog).order_by(ActivityLog.id.asc())
+    ).scalars().all()
+    for record in rows:
+        created_at = record.created_at
+        created_at_text = _audit_timestamp_text(created_at) if hasattr(created_at, "isoformat") else str(created_at)
+        payload = {
+            "prev": previous,
+            "user_id": record.user_id,
+            "action": record.action,
+            "entity_type": record.entity_type,
+            "entity_reference": record.entity_reference,
+            "metadata": record.metadata_json or {},
+            "created_at": created_at_text,
+        }
+        expected_prev = previous or None
+        expected_hash = hashlib.sha256(
+            json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        ).hexdigest()
+        if record.prev_hash != expected_prev or record.entry_hash != expected_hash:
+            invalid_ids.append(record.id)
+            break
+        checked += 1
+        previous = record.entry_hash or ""
+    valid = not invalid_ids
+    _record_activity(db, user.id, "verify_audit_chain", "audit_log", "chain", {"valid": valid, "checked": checked})
+    db.commit()
+    return {"data": {"valid": valid, "checked": checked, "invalid_ids": invalid_ids}}
+
+
 @app.delete("/api/v1/admin/audit/{audit_id}", tags=["administration", "audit"])
 def delete_admin_audit_record(
     audit_id: int,
@@ -1319,6 +1463,225 @@ def clear_admin_audit_log(
         _record_activity(db, user.id, "clear_audit_log", "audit_log", "all", {"deleted_count": deleted_count})
         db.commit()
     return {"data": {"deleted_count": deleted_count}}
+
+
+@app.get("/api/v1/notifications", tags=["notifications"])
+def list_notifications(
+    offset: int = 0,
+    limit: int = 50,
+    unread_only: bool = False,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    offset = max(offset, 0)
+    limit = min(max(limit, 1), 100)
+    filters = [Notification.recipient_user_id == user.id]
+    if unread_only:
+        filters.append(Notification.read_at.is_(None))
+    rows = db.execute(
+        select(Notification)
+        .where(*filters)
+        .order_by(Notification.created_at.desc(), Notification.id.desc())
+        .offset(offset)
+        .limit(limit)
+    ).scalars().all()
+    total = db.scalar(select(func.count()).select_from(Notification).where(*filters)) or 0
+    return {
+        "data": [
+            {
+                "id": row.id,
+                "type": row.notification_type,
+                "reference_id": row.reference_id,
+                "title": row.title,
+                "body": row.body,
+                "read": row.read_at is not None,
+                "created_at": row.created_at,
+            }
+            for row in rows
+        ],
+        "pagination": {"offset": offset, "limit": limit, "total": total},
+    }
+
+
+@app.post("/api/v1/notifications/{notification_id}/read", tags=["notifications"])
+def mark_notification_read(
+    notification_id: int,
+    user: User = Depends(require_csrf),
+    db: Session = Depends(get_db),
+):
+    row = db.get(Notification, notification_id)
+    if row is None or row.recipient_user_id != user.id:
+        raise HTTPException(status_code=404, detail="Notification not found")
+    if row.read_at is None:
+        row.read_at = _utc_now()
+        db.commit()
+    return {"data": {"id": notification_id, "read": True}}
+
+
+@app.post("/api/v1/support/tickets", status_code=status.HTTP_201_CREATED, tags=["support"])
+def create_support_ticket(payload: SupportTicketCreate, request: Request, db: Session = Depends(get_db)):
+    _allow_request(request, request_windows, limit=10, window_seconds=3600)
+    if len(payload.message) < 10:
+        raise HTTPException(status_code=422, detail="Please provide a detailed message")
+    owner = None
+    try:
+        owner = require_user(request, db)
+    except HTTPException:
+        owner = None
+    ticket_email = None
+    if payload.email:
+        ticket_email = str(payload.email)
+        _allow_email_action(ticket_email, "support_ticket", limit=5, window_seconds=3600)
+    elif owner and owner.email and owner.email_verified_at is not None:
+        ticket_email = owner.email
+    ticket = SupportTicket(
+        reference_id=f"TKT-{uuid4().hex[:10].upper()}",
+        owner_user_id=owner.id if owner else None,
+        owner_email=ticket_email,
+        subject=payload.subject,
+        category=payload.category,
+        priority=payload.priority,
+        status="open",
+    )
+    db.add(ticket)
+    db.flush()
+    db.add(SupportTicketMessage(
+        ticket_id=ticket.id,
+        author_user_id=owner.id if owner else None,
+        body=payload.message,
+        is_internal=False,
+    ))
+    _record_activity(db, owner.id if owner else None, "create_support_ticket", "support_ticket", ticket.reference_id, {"category": payload.category})
+    db.commit()
+    return {"data": {"reference_id": ticket.reference_id, "status": ticket.status}}
+
+
+@app.get("/api/v1/support/tickets", tags=["support"])
+def list_support_tickets(
+    offset: int = 0,
+    limit: int = 50,
+    status_filter: str | None = Query(default=None, alias="status"),
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    offset = max(offset, 0)
+    limit = min(max(limit, 1), 100)
+    if has_permission(db, user, "accounts:manage"):
+        filters = []
+    else:
+        filters = [SupportTicket.owner_user_id == user.id]
+    if status_filter in {"open", "in_progress", "waiting", "resolved", "closed"}:
+        filters.append(SupportTicket.status == status_filter)
+    rows = db.execute(
+        select(SupportTicket)
+        .where(*filters)
+        .order_by(SupportTicket.created_at.desc(), SupportTicket.id.desc())
+        .offset(offset).limit(limit)
+    ).scalars().all()
+    total = db.scalar(select(func.count()).select_from(SupportTicket).where(*filters)) or 0
+    return {"data": [
+        {"reference_id": t.reference_id, "subject": t.subject, "category": t.category,
+         "priority": t.priority, "status": t.status, "assigned_to": t.assigned_to,
+         "owner_user_id": t.owner_user_id, "owner_email": t.owner_email,
+         "created_at": t.created_at, "updated_at": t.updated_at}
+        for t in rows
+    ], "pagination": {"offset": offset, "limit": limit, "total": total}}
+
+
+@app.get("/api/v1/support/tickets/{reference_id}", tags=["support"])
+def get_support_ticket(
+    reference_id: str,
+    user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    ticket = db.scalar(select(SupportTicket).where(SupportTicket.reference_id == reference_id))
+    if ticket is None:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    if ticket.owner_user_id != user.id and not has_permission(db, user, "accounts:manage"):
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    messages = db.execute(
+        select(SupportTicketMessage)
+        .where(SupportTicketMessage.ticket_id == ticket.id)
+        .where(or_(SupportTicketMessage.is_internal.is_(False), has_permission(db, user, "accounts:manage")))
+        .order_by(SupportTicketMessage.created_at.asc(), SupportTicketMessage.id.asc())
+    ).scalars().all()
+    return {"data": {
+        "reference_id": ticket.reference_id,
+        "subject": ticket.subject,
+        "category": ticket.category,
+        "priority": ticket.priority,
+        "status": ticket.status,
+        "assigned_to": ticket.assigned_to,
+        "owner_user_id": ticket.owner_user_id,
+        "owner_email": ticket.owner_email,
+        "messages": [
+            {"id": m.id, "body": m.body, "internal": m.is_internal, "created_at": m.created_at}
+            for m in messages
+        ],
+    }}
+
+
+@app.post("/api/v1/support/tickets/{reference_id}/messages", tags=["support"])
+def reply_support_ticket(
+    reference_id: str,
+    payload: SupportTicketReplyCreate,
+    user: User = Depends(require_csrf),
+    db: Session = Depends(get_db),
+):
+    ticket = db.scalar(select(SupportTicket).where(SupportTicket.reference_id == reference_id))
+    if ticket is None:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    staff = has_permission(db, user, "accounts:manage")
+    if ticket.owner_user_id != user.id and not staff:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    if payload.internal and not staff:
+        raise HTTPException(status_code=403, detail="Only staff can add internal notes")
+    db.add(SupportTicketMessage(
+        ticket_id=ticket.id,
+        author_user_id=user.id,
+        body=payload.body,
+        is_internal=payload.internal,
+    ))
+    ticket.updated_at = _utc_now()
+    _record_activity(db, user.id, "reply_support_ticket", "support_ticket", ticket.reference_id, {"internal": payload.internal})
+    db.commit()
+    return {"data": {"reference_id": ticket.reference_id, "reply_added": True}}
+
+
+@app.patch("/api/v1/support/tickets/{reference_id}", tags=["support"])
+def update_support_ticket(
+    reference_id: str,
+    payload: SupportTicketUpdate,
+    user: User = Depends(require_csrf),
+    db: Session = Depends(get_db),
+):
+    if not has_permission(db, user, "accounts:manage"):
+        raise HTTPException(status_code=403, detail="Staff permission required")
+    ticket = db.scalar(select(SupportTicket).where(SupportTicket.reference_id == reference_id))
+    if ticket is None:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    if payload.status is not None:
+        ticket.status = payload.status
+    if payload.priority is not None:
+        ticket.priority = payload.priority
+    if payload.assigned_to is not None:
+        assignee = db.get(User, payload.assigned_to)
+        if assignee is None or not assignee.is_active:
+            raise HTTPException(status_code=422, detail="Invalid assignee")
+        ticket.assigned_to = assignee.id
+    ticket.updated_at = _utc_now()
+    _record_activity(db, user.id, "update_support_ticket", "support_ticket", ticket.reference_id, {
+        "status": ticket.status,
+        "priority": ticket.priority,
+        "assigned_to": ticket.assigned_to,
+    })
+    db.commit()
+    return {"data": {
+        "reference_id": ticket.reference_id,
+        "status": ticket.status,
+        "priority": ticket.priority,
+        "assigned_to": ticket.assigned_to,
+    }}
 
 
 @app.post("/api/v1/applications", status_code=status.HTTP_201_CREATED, tags=["applications"])
@@ -1481,7 +1844,7 @@ def login(payload: LoginRequest, request: Request, response: Response, db: Sessi
     identifier = payload.login_id.lower()
     user = db.scalar(select(User).where(or_(
         func.lower(User.login_id) == identifier,
-        and_(User.login_id.is_(None), func.lower(User.email) == identifier),
+        and_(User.role == "member", User.login_id.is_(None), func.lower(User.email) == identifier),
     )))
     valid_password = False
     if user and user.is_active and user.deleted_at is None:
@@ -1492,113 +1855,12 @@ def login(payload: LoginRequest, request: Request, response: Response, db: Sessi
     if not valid_password:
         raise HTTPException(status_code=401, detail="Invalid User ID or password")
 
-    token = secrets.token_urlsafe(48)
-    csrf_token = secrets.token_urlsafe(32)
-    db.add(
-        AdminSession(
-            token_hash=_digest(token),
-            csrf_hash=_digest(csrf_token),
-            user_id=user.id,
-            expires_at=_utc_now() + timedelta(hours=SESSION_HOURS),
-        )
-    )
-    _record_activity(db, user.id, "login", "user", str(user.id))
-    db.commit()
-    response.set_cookie(
-        SESSION_COOKIE,
-        token,
-        httponly=True,
-        secure=COOKIE_SECURE,
-        samesite="strict",
-        path="/",
-    )
-    return {
-        "data": {
-            "user": _auth_user_payload(db, user),
-            "csrf_token": csrf_token,
-        }
-    }
+    return _create_admin_session(db, user, response)
 
 
 @app.get("/api/v1/auth/me", tags=["authentication"])
 def current_user(user: User = Depends(require_user), db: Session = Depends(get_db)):
     return {"data": _auth_user_payload(db, user)}
-
-
-@app.post("/api/v1/auth/email-otp/request", tags=["authentication", "members"])
-def request_registration_otp(payload: EmailOTPRequest, request: Request, db: Session = Depends(get_db)):
-    email = str(payload.email)
-    _allow_request(request, email_otp_request_windows, limit=10, window_seconds=3600)
-    _allow_email_action(email, "request", limit=5, window_seconds=3600)
-    email = _validate_registration_address(email)
-
-    # Keep responses uniform for already registered addresses.
-    if db.scalar(select(User.id).where(func.lower(User.email) == email)) is not None:
-        return {"data": {"message": "If this address can be registered, a verification code will be sent."}}
-
-    now = _utc_now()
-    verification = db.scalar(
-        select(EmailVerification).where(EmailVerification.email == email)
-        .order_by(EmailVerification.created_at.desc(), EmailVerification.id.desc()).limit(1).with_for_update()
-    )
-    if verification and _as_utc(verification.sent_at) > now - timedelta(seconds=60):
-        wait = max(1, 60 - int((now - _as_utc(verification.sent_at)).total_seconds()))
-        raise HTTPException(status_code=429, detail=f"Please wait {wait} seconds before requesting another code.")
-
-    code = f"{secrets.randbelow(1_000_000):06d}"
-    if verification is None:
-        verification = EmailVerification(email=email, sent_at=now, expires_at=now + timedelta(minutes=5))
-        db.add(verification)
-    verification.otp_hash = password_hasher.hash(code)
-    verification.attempts = 0
-    verification.sent_at = now
-    verification.expires_at = now + timedelta(minutes=5)
-    verification.verified_at = None
-    verification.grant_hash = None
-    verification.consumed_at = None
-    db.commit()
-
-    if not send_registration_otp(email, code):
-        verification.otp_hash = None
-        db.commit()
-        raise HTTPException(status_code=503, detail="The verification email could not be sent. Please try again shortly.")
-    return {"data": {"message": "If this address can be registered, a verification code will be sent."}}
-
-
-@app.post("/api/v1/auth/email-otp/verify", tags=["authentication", "members"])
-def verify_registration_otp(payload: EmailOTPVerify, request: Request, db: Session = Depends(get_db)):
-    email = str(payload.email).lower()
-    _allow_request(request, email_otp_verify_windows, limit=20, window_seconds=900)
-    _allow_email_action(email, "verify", limit=10, window_seconds=900)
-    now = _utc_now()
-    verification = db.scalar(
-        select(EmailVerification).where(EmailVerification.email == email)
-        .order_by(EmailVerification.created_at.desc(), EmailVerification.id.desc()).limit(1).with_for_update()
-    )
-    if (not verification or not verification.otp_hash or _as_utc(verification.expires_at) <= now
-            or verification.verified_at is not None or verification.consumed_at is not None):
-        raise HTTPException(status_code=400, detail="The code is invalid or expired. Request a new code.")
-    if verification.attempts >= 5:
-        verification.otp_hash = None
-        db.commit()
-        raise HTTPException(status_code=429, detail="Too many incorrect attempts. Request a new code.")
-    try:
-        matched = password_hasher.verify(verification.otp_hash, payload.code)
-    except (InvalidHashError, VerifyMismatchError, VerificationError):
-        matched = False
-    if not matched:
-        verification.attempts += 1
-        if verification.attempts >= 5:
-            verification.otp_hash = None
-        db.commit()
-        raise HTTPException(status_code=400, detail="The code is incorrect. Check it and try again.")
-    grant = secrets.token_urlsafe(48)
-    verification.otp_hash = None
-    verification.verified_at = now
-    verification.grant_hash = _digest(grant)
-    verification.expires_at = now + timedelta(minutes=10)
-    db.commit()
-    return {"data": {"verification_token": grant, "message": "Email verified successfully."}}
 
 
 @app.post("/api/v1/auth/register", status_code=status.HTTP_201_CREATED, tags=["authentication", "members"])
@@ -2021,14 +2283,13 @@ def create_admin_user(
 ):
     _require_super_administrator(user)
     require_permission(db, user, "accounts:manage")
-    email = str(payload.email).lower() if payload.email else None
+    email = str(payload.email) if payload.email else None
     if email and db.scalar(select(User.id).where(func.lower(User.email) == email)) is not None:
         raise HTTPException(status_code=409, detail="An account with that email already exists")
     if db.scalar(
         select(User.id).where(func.lower(User.login_id) == payload.login_id)
     ) is not None:
         raise HTTPException(status_code=409, detail="An account with that User ID already exists")
-
     role = get_role(db, payload.role)
     account = User(
         display_name=payload.name,
@@ -2040,6 +2301,7 @@ def create_admin_user(
         role_record=role,
         is_active=True,
         must_change_password=False,
+        email_verified_at=None,
     )
     db.add(account)
     try:
@@ -3233,7 +3495,7 @@ async def import_member_year_csv(bs_year: int, request: Request, user: User = De
                 raise HTTPException(status_code=409, detail=f"CSV row {row_number} duplicates a member and position already in BS year {bs_year}")
             current_keys.add(duplicate_key)
             values = payload.model_dump()
-            values["email"] = str(values["email"]) if values["email"] else None
+            values["email_verified_at"] = None
             parsed_members.append(Member(slug=_unique_slug(db, Member, f"{payload.full_name}-{bs_year}"), **values))
     except UnicodeDecodeError as exc:
         raise HTTPException(status_code=422, detail="CSV file must use UTF-8 encoding") from exc
@@ -3285,7 +3547,10 @@ def create_member(payload: MemberCreate, user: User = Depends(require_csrf), db:
     _validate_member_year(db, bs_year)
     values = payload.model_dump()
     values["bs_year"] = bs_year
-    values["email"] = str(values["email"]) if values["email"] else None
+    if values["email"]:
+        values["email_verified_at"] = None
+    else:
+        values["email"] = None
     member = Member(slug=_unique_slug(db, Member, f"{payload.full_name}-{bs_year}"), **values)
     db.add(member)
     db.flush()
@@ -3318,7 +3583,16 @@ def update_member(slug: str, payload: MemberCreate, user: User = Depends(require
             )
     values = payload.model_dump()
     values["bs_year"] = bs_year
-    values["email"] = str(values["email"]) if values["email"] else None
+    requested_email = str(values["email"]) if values["email"] else None
+    if requested_email is None:
+        values["email"] = None
+        values["email_verified_at"] = None
+    elif requested_email != member.email:
+        values["email"] = requested_email
+        values["email_verified_at"] = None
+    else:
+        values["email"] = requested_email
+        values["email_verified_at"] = member.email_verified_at
     changed_fields = [key for key, value in values.items() if getattr(member, key) != value]
     for key, value in values.items():
         setattr(member, key, value)
@@ -3360,6 +3634,7 @@ def clone_member_to_year(
         "semester": member.semester,
         "photo_url": member.photo_url,
         "email": member.email,
+        "email_verified_at": member.email_verified_at,
         "phone": member.phone,
         "public_contact": member.public_contact,
         "social_links": member.social_links or {},
@@ -3975,24 +4250,29 @@ def delete_gallery_item(slug: str, user: User = Depends(require_csrf), db: Sessi
 
 @app.get("/api/v1/events", tags=["events"])
 def list_public_events(
-    period: Literal["all", "upcoming", "past"] = "all",
+    period: Literal["all", "upcoming", "ongoing", "past"] = "all",
     offset: int = 0,
     limit: int = 25,
     search: str | None = None,
     db: Session = Depends(get_db),
 ):
     limit = min(max(limit, 1), 100)
+    now = _utc_now()
     filters = [
-        Event.status == "published",
+        or_(
+            Event.status == "published",
+            and_(Event.status == "scheduled", Event.scheduled_at.is_not(None), Event.scheduled_at <= now),
+        ),
         Event.approval_status == "approved",
         Event.deleted_at.is_(None),
         _event_has_no_confirmed_registrations(),
     ]
-    now = _utc_now()
     if period == "upcoming":
         filters.append(Event.starts_at >= now)
     elif period == "past":
-        filters.append(Event.starts_at < now)
+        filters.append(func.coalesce(Event.ends_at, Event.starts_at) < now)
+    elif period == "ongoing":
+        filters.extend((Event.starts_at <= now, Event.ends_at.is_not(None), Event.ends_at >= now))
     if search:
         term = f"%{search[:100]}%"
         filters.append(or_(Event.title.ilike(term), Event.description.ilike(term), Event.location.ilike(term)))
@@ -4009,10 +4289,14 @@ def list_public_events(
 
 @app.get("/api/v1/events/{slug}", tags=["events"])
 def get_public_event(slug: str, db: Session = Depends(get_db)):
+    now = _utc_now()
     event = db.scalar(
         select(Event).where(
             Event.slug == slug,
-            Event.status == "published",
+            or_(
+                Event.status == "published",
+                and_(Event.status == "scheduled", Event.scheduled_at.is_not(None), Event.scheduled_at <= now),
+            ),
             Event.approval_status == "approved",
             Event.deleted_at.is_(None),
             _event_has_no_confirmed_registrations(),
@@ -4031,10 +4315,14 @@ def register_for_event(
     db: Session = Depends(get_db),
 ):
     _allow_request(request, request_windows, limit=8, window_seconds=3600)
+    now = _utc_now()
     event = db.scalar(
         select(Event).where(
             Event.slug == slug,
-            Event.status == "published",
+            or_(
+                Event.status == "published",
+                and_(Event.status == "scheduled", Event.scheduled_at.is_not(None), Event.scheduled_at <= now),
+            ),
             Event.approval_status == "approved",
             Event.deleted_at.is_(None),
         ).with_for_update()
@@ -4049,7 +4337,7 @@ def register_for_event(
     )
     if registered_attendee is not None:
         raise HTTPException(status_code=404, detail="Event not found")
-    if not event.registration_open or _as_utc(event.starts_at) < _utc_now():
+    if not event.registration_open or _as_utc(event.starts_at) < now:
         raise HTTPException(status_code=409, detail="Registration is not open for this event")
 
     email = str(payload.email).lower()
@@ -4067,7 +4355,6 @@ def register_for_event(
     if event.capacity is not None and registered_count >= event.capacity:
         raise HTTPException(status_code=409, detail="Event registration is full")
 
-    _consume_email_verification(db, email, payload.verification_token, _utc_now())
     if registration:
         registration.full_name = payload.full_name
         registration.phone = payload.phone
@@ -4097,8 +4384,9 @@ def register_for_event(
 def list_admin_events(
     offset: int = 0,
     limit: int = 50,
-    status_filter: Literal["draft", "published"] | None = None,
-    period: Literal["all", "upcoming", "past"] = "all",
+    status_filter: Literal["draft", "published", "scheduled", "archived"] | None = None,
+    approval_status: Literal["pending", "approved", "rejected", "not_required"] | None = None,
+    period: Literal["all", "upcoming", "ongoing", "past"] = "all",
     search: str | None = None,
     user: User = Depends(require_user),
     db: Session = Depends(get_db),
@@ -4106,11 +4394,21 @@ def list_admin_events(
     require_any_permission(db, user, "events:manage", "events:read", "events:assigned_read")
     limit = min(max(limit, 1), 100)
     filters = [Event.deleted_at.is_(None)]
+    if approval_status:
+        filters.append(Event.approval_status == approval_status)
+    now = _utc_now()
+    publicly_published = and_(
+        Event.approval_status == "approved",
+        or_(
+            Event.status == "published",
+            and_(Event.status == "scheduled", Event.scheduled_at.is_not(None), Event.scheduled_at <= now),
+        ),
+    )
     if is_bod_reviewer(db, user):
         filters.append(
             or_(
                 Event.approval_status == "pending",
-                (Event.status == "published") & (Event.approval_status == "approved"),
+                publicly_published,
             )
         )
     elif has_permission(db, user, "events:assigned_read") and not has_permission(db, user, "events:read"):
@@ -4118,17 +4416,34 @@ def list_admin_events(
             select(EventAssignment.event_id).where(EventAssignment.user_id == user.id)
         ))
     elif not has_permission(db, user, "events:manage"):
-        filters.extend((Event.status == "published", Event.approval_status == "approved"))
-    if status_filter:
+        filters.append(publicly_published)
+    if status_filter == "published":
+        now = _utc_now()
+        filters.append(publicly_published)
+    elif status_filter == "scheduled":
+        filters.extend((Event.status == "scheduled", Event.scheduled_at > _utc_now()))
+    elif status_filter:
         filters.append(Event.status == status_filter)
     if period == "upcoming":
         filters.append(Event.starts_at >= _utc_now())
+    elif period == "ongoing":
+        now = _utc_now()
+        filters.extend((
+            Event.starts_at <= now,
+            Event.ends_at.is_not(None),
+            Event.ends_at >= now,
+            Event.approval_status == "approved",
+            or_(
+                Event.status == "published",
+                and_(Event.status == "scheduled", Event.scheduled_at.is_not(None), Event.scheduled_at <= now),
+            ),
+        ))
     elif period == "past":
-        filters.append(Event.starts_at < _utc_now())
+        filters.append(func.coalesce(Event.ends_at, Event.starts_at) < _utc_now())
     if search and search.strip():
         term = f"%{search.strip()[:100]}%"
         filters.append(or_(Event.title.ilike(term), Event.description.ilike(term), Event.location.ilike(term)))
-    ordering = Event.starts_at.asc() if period == "upcoming" else Event.starts_at.desc()
+    ordering = Event.starts_at.asc() if period in {"upcoming", "ongoing"} else Event.starts_at.desc()
     events = db.scalars(
         select(Event).where(*filters).order_by(ordering).offset(max(offset, 0)).limit(limit)
     ).all()
@@ -4148,10 +4463,14 @@ def get_admin_event(slug: str, user: User = Depends(require_user), db: Session =
     if has_permission(db, user, "events:assigned_read") and not has_permission(db, user, "events:read"):
         require_event_assignment(db, user, event.id)
     elif is_bod_reviewer(db, user):
-        if event.approval_status != "pending" and not (event.status == "published" and event.approval_status == "approved"):
+        if event.approval_status != "pending" and not (
+            event.approval_status == "approved"
+            and (event.status == "published" or (event.status == "scheduled" and event.scheduled_at and _as_utc(event.scheduled_at) <= _utc_now()))
+        ):
             raise HTTPException(status_code=404, detail="Event not found")
     elif not has_permission(db, user, "events:manage") and (
-        event.status != "published" or event.approval_status != "approved"
+        event.approval_status != "approved"
+        or not (event.status == "published" or (event.status == "scheduled" and event.scheduled_at and _as_utc(event.scheduled_at) <= _utc_now()))
     ):
         raise HTTPException(status_code=404, detail="Event not found")
     return {"data": _event_payload(db, event)}
@@ -4359,8 +4678,14 @@ def update_event_task_status(
 def create_event(payload: EventCreate, user: User = Depends(require_csrf), db: Session = Depends(get_db)):
     require_permission(db, user, "events:manage")
     values = payload.model_dump()
-    requested_publication = values["status"] == "published"
-    values["status"] = "draft"
+    requested_publication = values["status"] in {"published", "scheduled"}
+    requested_status = values["status"]
+    scheduled_at = values["scheduled_at"]
+    values["status"] = (
+        "scheduled" if requested_publication and scheduled_at and _as_utc(scheduled_at) > _utc_now()
+        else "draft" if requested_publication
+        else requested_status
+    )
     event = Event(
         slug=_unique_slug(db, Event, payload.title),
         approval_status="pending" if requested_publication else "not_required",
@@ -4395,8 +4720,14 @@ def update_event(slug: str, payload: EventCreate, user: User = Depends(require_c
     if event.approval_status == "pending":
         raise HTTPException(status_code=409, detail="This event is awaiting a review decision")
     values = payload.model_dump()
-    requested_publication = values["status"] == "published"
-    values["status"] = "draft"
+    requested_publication = values["status"] in {"published", "scheduled"}
+    requested_status = values["status"]
+    scheduled_at = values["scheduled_at"]
+    values["status"] = (
+        "scheduled" if requested_publication and scheduled_at and _as_utc(scheduled_at) > _utc_now()
+        else "draft" if requested_publication
+        else requested_status
+    )
     if values["capacity"] is not None:
         registrations = db.scalar(
             select(func.count()).select_from(EventRegistration).where(
@@ -4450,7 +4781,12 @@ def decide_event_approval(
     now = _utc_now()
     event_values = {
         "approval_status": payload.decision,
-        "status": "published" if payload.decision == "approved" else "draft",
+        "status": (
+            "scheduled"
+            if payload.decision == "approved" and event.scheduled_at and _as_utc(event.scheduled_at) > now
+            else "published" if payload.decision == "approved"
+            else "draft"
+        ),
     }
     if payload.decision == "rejected":
         event_values["registration_open"] = False
@@ -4584,6 +4920,12 @@ def homepage():
 def admin_portal():
     response = FileResponse(PROJECT_ROOT / "admin" / "index.html")
     response.headers["Cache-Control"] = "no-store"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; "
+        "form-action 'self'; connect-src 'self'; img-src 'self' data: https: blob:; "
+        "font-src 'self' data: https:; style-src 'self' 'unsafe-inline' https:; "
+        "script-src 'self'; media-src 'self' blob: https:"
+    )
     return response
 
 
@@ -4602,6 +4944,14 @@ def admin_analytics_bundle():
     return FileResponse(bundle, media_type="text/javascript")
 
 
+@app.get("/admin/admin-analytics.css", include_in_schema=False)
+def admin_analytics_stylesheet():
+    stylesheet = PROJECT_ROOT / "frontend" / "dist" / "admin" / "admin-analytics.css"
+    if not stylesheet.is_file():
+        raise HTTPException(status_code=404, detail="The frontend build has not generated the analytics stylesheet")
+    return FileResponse(stylesheet, media_type="text/css")
+
+
 for frontend_route in (
     "/about", "/committee", "/events", "/events/{slug}", "/gallery",
     "/news", "/news/{slug}", "/contact", "/join", "/technology",
@@ -4616,3 +4966,9 @@ if frontend_assets.is_dir():
 app.mount("/css", StaticFiles(directory=PROJECT_ROOT / "css"), name="css")
 app.mount("/js", StaticFiles(directory=PROJECT_ROOT / "js"), name="js")
 app.mount("/admin", StaticFiles(directory=PROJECT_ROOT / "admin", html=True), name="admin-static")
+
+from .feature_api import FileUploadLimitMiddleware, feature_router
+from .file_storage import MAX_UPLOAD_BYTES
+
+app.add_middleware(FileUploadLimitMiddleware, max_request_bytes=MAX_UPLOAD_BYTES + 64 * 1024)
+app.include_router(feature_router)

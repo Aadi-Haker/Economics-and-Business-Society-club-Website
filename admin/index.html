@@ -6,6 +6,7 @@
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow">
   <title>Administration | CCRC EBS</title>
+  <link rel="stylesheet" href="/admin/admin-analytics.css">
   <style>
     :root { color-scheme: light; --navy: #0b1f4d; --gold: #f5b52e; --ink: #17233c; --muted: #64748b; --line: #e2e8f0; --surface: #fff; --page: #f3f6fb; }
     * { box-sizing: border-box; }
@@ -179,6 +180,17 @@
 
 
     <section id="dashboard" class="hidden" aria-labelledby="dashboard-title">
+      <div id="platform-dashboard-root" class="hidden">
+        <div id="platform-dashboard-loading" class="sa-bootstrap-state" role="status" aria-busy="true">
+          <strong>Loading platform dashboard…</strong>
+          <div class="sa-bootstrap-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+        </div>
+        <div id="platform-dashboard-error" class="sa-bootstrap-error" role="alert" hidden>
+          <h1>Platform dashboard could not be loaded</h1>
+          <p>The dashboard assets are unavailable or failed to start. Retry the page or return to the CCRC administration workspace.</p>
+          <div><button id="platform-dashboard-retry" type="button">Retry dashboard</button><button id="platform-dashboard-return" class="quiet" type="button">Return to CCRC administration</button></div>
+        </div>
+      </div>
       <div class="dashboard-topbar">
         <div>
           <h1 id="dashboard-title">Management overview</h1>
@@ -194,9 +206,11 @@
         <aside class="panel admin-sidebar" aria-label="Dashboard navigation">
           <p class="sidebar-caption">Workspace</p>
           <nav class="admin-nav" aria-label="Admin sections">
+            <button type="button" data-view="platform" aria-pressed="false" hidden><span class="nav-label"><span class="nav-icon" aria-hidden="true">◫</span>Platform console</span></button>
             <button type="button" data-view="overview" aria-pressed="false" hidden><span class="nav-label"><span class="nav-icon" aria-hidden="true">▤</span>Executive overview</span></button>
             <button type="button" data-view="applications" aria-pressed="true" hidden><span class="nav-label"><span class="nav-icon" aria-hidden="true">▤</span>Applications</span></button>
             <button type="button" data-view="messages" aria-pressed="false"><span class="nav-label"><span class="nav-icon" aria-hidden="true">✉</span>Inbox</span><span id="nav-message-count" class="nav-badge hidden">0</span></button>
+            <button type="button" data-view="tickets" aria-pressed="false" hidden><span class="nav-label"><span class="nav-icon" aria-hidden="true">▣</span>Support tickets</span></button>
             <button type="button" data-view="members" aria-pressed="false"><span class="nav-label"><span class="nav-icon" aria-hidden="true">♙</span>Members</span></button>
             <button type="button" data-view="events" aria-pressed="false"><span class="nav-label"><span class="nav-icon" aria-hidden="true">▦</span>Events</span></button>
           </nav>
@@ -310,6 +324,32 @@
             <div><label for="message-status-filter">Filter by status</label><select id="message-status-filter"><option value="">All messages</option><option value="unread">Unread</option><option value="read">Read</option><option value="replied">Replied</option><option value="archived">Archived</option></select></div>
           </div>
         </section>
+        <section id="tickets-tools" class="panel hidden" aria-labelledby="tickets-tools-title">
+          <div class="content-heading">
+            <div><h2 id="tickets-tools-title">Support ticket queue</h2><p class="muted">Review member requests, update status and priority, assign an active staff account, and add public replies or private internal notes.</p></div>
+          </div>
+          <div class="toolbar" role="search"><div><label for="ticket-status-filter">Filter by status</label><select id="ticket-status-filter"><option value="">All statuses</option><option value="open">Open</option><option value="in_progress">In progress</option><option value="waiting">Waiting</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></div></div>
+        </section>
+        <section id="admin-ticket-detail" class="panel hidden" aria-labelledby="admin-ticket-title">
+          <div class="content-heading"><div><h2 id="admin-ticket-title">Support request</h2><p id="admin-ticket-contact" class="muted"></p></div><button id="admin-ticket-close" class="quiet" type="button">Close request details</button></div>
+          <div id="admin-ticket-thread" class="reply-thread" aria-label="Support conversation"></div>
+          <form id="admin-ticket-update-form">
+            <div class="stats">
+              <div><label for="admin-ticket-status">Status</label><select id="admin-ticket-status" name="status"><option value="open">Open</option><option value="in_progress">In progress</option><option value="waiting">Waiting</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></div>
+              <div><label for="admin-ticket-priority">Priority</label><select id="admin-ticket-priority" name="priority"><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></div>
+              <div><label for="admin-ticket-assignee">Assign to active staff User ID</label><input id="admin-ticket-assignee" name="assigned_to" type="number" min="1" step="1" placeholder="Leave blank to keep current assignment"></div>
+            </div>
+            <div class="toolbar"><button type="submit">Save ticket updates</button></div>
+            <p id="admin-ticket-update-message" class="notice" role="status" aria-live="polite"></p>
+          </form>
+          <form id="admin-ticket-reply-form">
+            <label for="admin-ticket-reply">Reply or internal note</label>
+            <textarea id="admin-ticket-reply" name="body" required minlength="2" maxlength="5000" rows="4"></textarea>
+            <label><input id="admin-ticket-internal" name="internal" type="checkbox" style="width:auto"> Keep this as an internal staff note</label>
+            <div class="toolbar"><button type="submit">Add message</button></div>
+            <p id="admin-ticket-reply-message" class="notice" role="status" aria-live="polite"></p>
+          </form>
+        </section>
         <section id="user-tools" class="panel hidden" aria-labelledby="user-tools-title">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
             <h2 id="user-tools-title">User management</h2>
@@ -320,6 +360,7 @@
             <div class="stats">
               <div><label for="user-name">Name</label><input id="user-name" name="name" type="text" autocomplete="name" required minlength="2" maxlength="120"></div>
               <div><label for="user-login-id">Custom User ID</label><input id="user-login-id" name="login_id" type="text" autocomplete="off" required maxlength="40" pattern="[A-Za-z0-9]+"><small class="muted">Letters and numbers only; this is not an email address.</small></div>
+              <div><label for="user-email">Email address (optional)</label><input id="user-email" name="email" type="email" maxlength="254" autocomplete="email"></div>
               <div><label for="user-role">Role</label><select id="user-role" name="role"><option value="administrator">Admin</option><option value="bod_member">BOD Member</option><option value="member">Member</option></select></div>
               <div><label for="user-permanent-password">Permanent password</label><input id="user-permanent-password" name="permanent_password" type="password" autocomplete="new-password" required minlength="12" maxlength="256"><small class="muted">Use at least 12 characters with uppercase, lowercase, a number, and a symbol.</small></div>
             </div>
@@ -396,7 +437,8 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
             <h2 id="event-tools-title">Event schedule</h2>
             <div class="toolbar" style="align-items:end;margin:0">
-              <div><label for="event-time-filter">Show events</label><select id="event-time-filter"><option value="all">All events</option><option value="upcoming">Upcoming events</option><option value="past">Past events</option></select></div>
+              <div><label for="event-time-filter">Show events</label><select id="event-time-filter"><option value="all">All events</option><option value="upcoming">Upcoming events</option><option value="ongoing">Ongoing events</option><option value="past">Past events</option></select></div>
+              <div><label for="event-status-filter">Publication status</label><select id="event-status-filter"><option value="">All statuses</option><option value="draft">Draft</option><option value="scheduled">Scheduled</option><option value="published">Published</option><option value="archived">Archived</option><option value="pending">Awaiting approval</option></select></div>
               <div><label for="event-search">Search events</label><input id="event-search" type="search" maxlength="100" placeholder="Title or location"></div>
               <button type="button" id="new-event-button">Create event</button>
             </div>
@@ -406,11 +448,14 @@
             <div class="stats">
               <div><label for="event-title">Title</label><input id="event-title" name="title" required minlength="3" maxlength="180"></div>
               <div><label for="event-start">Start date and time</label><input id="event-start" name="starts_at" type="datetime-local" required></div>
+              <div><label for="event-end">End date and time (optional)</label><input id="event-end" name="ends_at" type="datetime-local"></div>
+              <div><label for="event-category">Event category</label><input id="event-category" name="event_category" required minlength="2" maxlength="100" value="General"></div>
+              <div><label for="event-schedule">Publish at (optional)</label><input id="event-schedule" name="scheduled_at" type="datetime-local"><small class="muted">The event is public only after the scheduled time and any required review.</small></div>
               <div><label for="event-location">Location</label><input id="event-location" name="location" required minlength="2" maxlength="180"></div>
               <div><label for="event-time">Time display</label><input id="event-time" name="time_label" maxlength="100"></div>
               <div><label for="event-image">Image URL or site path</label><input id="event-image" name="image_url" maxlength="1000"></div>
               <div><label for="event-capacity">Capacity (optional)</label><input id="event-capacity" name="capacity" type="number" min="1" max="100000"></div>
-              <div><label for="event-status">Visibility</label><select id="event-status" name="status"><option value="draft">Draft</option><option value="published">Published</option></select></div>
+              <div><label for="event-status">Visibility</label><select id="event-status" name="status"><option value="draft">Draft</option><option value="published">Publish or schedule</option><option value="scheduled">Scheduled (requires approval)</option><option value="archived">Archived</option></select></div>
             </div>
             <label for="event-description">About the Event · Event overview</label>
             <textarea id="event-description" name="description" maxlength="5000" rows="3"></textarea>

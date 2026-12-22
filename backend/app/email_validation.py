@@ -10,46 +10,6 @@ class EmailDomainError(ValueError):
     pass
 
 
-class EmailDomainUnavailable(RuntimeError):
-    pass
-
-
-def validate_registration_email(value: str) -> str:
-    try:
-        normalized = validate_email(value.strip(), check_deliverability=False).normalized.lower()
-    except EmailNotValidError as exc:
-        raise EmailDomainError("Enter a valid email address.") from exc
-
-    domain = normalized.rsplit("@", 1)[1].rstrip(".")
-    if domain in blocklist:
-        raise EmailDomainError("Disposable email addresses are not accepted.")
-
-    resolver = dns.resolver.Resolver()
-    resolver.timeout = 2.0
-    resolver.lifetime = 4.0
-    try:
-        try:
-            answers = resolver.resolve(domain, "MX")
-            if not answers or all(str(answer.exchange) == "." for answer in answers):
-                raise EmailDomainError("This email domain does not accept mail.")
-        except dns.resolver.NoAnswer:
-            # RFC 5321 implicit-MX fallback: an address record can accept mail.
-            try:
-                resolver.resolve(domain, "A")
-            except dns.resolver.NoAnswer:
-                resolver.resolve(domain, "AAAA")
-    except dns.resolver.NXDOMAIN:
-        raise EmailDomainError("This email domain does not exist or has no mail service.") from None
-    except dns.resolver.NoAnswer:
-        raise EmailDomainError("This email domain does not accept mail.") from None
-    except (dns.exception.Timeout, dns.resolver.NoNameservers, OSError):
-        raise EmailDomainUnavailable("Email domain checks are temporarily unavailable. Try again shortly.") from None
-
-    # MX and address records establish domain routing only; they cannot prove
-    # that the individual mailbox exists. The OTP confirms mailbox access.
-    return normalized
-
-
 def validate_contact_email(value: str) -> str:
     """Validate contact address syntax and domain routing without mailbox guesses.
 

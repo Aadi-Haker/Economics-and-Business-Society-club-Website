@@ -8,7 +8,7 @@ const TechnologyPage = lazy(() => import('./TechnologyPage'));
 type PageResult<T> = { data: T; pagination?: { offset: number; limit: number; total: number; total_label?: string } };
 type Member = { slug: string; full_name: string; position: string; biography?: string; academic_program?: string; semester?: string; photo_url?: string; social_links?: Record<string, string> };
 type MemberYears = { years: number[]; active_year: number };
-type EventItem = { slug: string; title: string; description: string; starts_at: string; ends_at?: string | null; time_label?: string | null; location: string; image_url?: string | null; registration_open: boolean; remaining_capacity?: number | null; category: 'upcoming' | 'past' };
+type EventItem = { slug: string; title: string; description: string; starts_at: string; ends_at?: string | null; event_category?: string; time_label?: string | null; location: string; image_url?: string | null; registration_open: boolean; remaining_capacity?: number | null; category: 'upcoming' | 'ongoing' | 'past' };
 type GalleryItem = { slug: string; type: string; title: string; description?: string | null; media_url: string; thumbnail_url?: string | null; category?: string | null };
 type Announcement = { slug: string; title: string; summary?: string; body: string; category: string; cover_image_url?: string; is_featured: boolean; published_at?: string };
 type PublicSiteContent = { slug: string; section: string; content_type: 'section' | 'article' | 'notice' | 'card' | 'hero'; title: string; body: string; image_url?: string | null; sort_order: number };
@@ -457,7 +457,7 @@ function eventDuration(event: EventItem) {
 function eventIsLive(event: EventItem) {
   const start = new Date(event.starts_at).getTime();
   const end = event.ends_at ? new Date(event.ends_at).getTime() : null;
-  return event.category === 'upcoming' && start <= Date.now() && (end === null || end >= Date.now());
+  return event.category === 'ongoing' && start <= Date.now() && (end === null || end >= Date.now());
 }
 
 function EventCard({ event, onRegister }: { event: EventItem; onRegister?: (event: EventItem) => void }) {
@@ -477,7 +477,8 @@ function EventCard({ event, onRegister }: { event: EventItem; onRegister?: (even
     </div>
     <div className="event-showcase-body">
       <div className="event-tags">
-        <span className="event-tag">{isUpcoming ? 'Upcoming event' : 'Past event'}</span>
+        <span className="event-tag">{isUpcoming ? 'Upcoming event' : isLive ? 'Ongoing event' : 'Past event'}</span>
+        {event.event_category && <span className="event-tag">{event.event_category}</span>}
         {canRegister && <span className="event-tag open">Registration open</span>}
       </div>
       <h2><Link to={detailPath}>{event.title}</Link></h2>
@@ -496,8 +497,6 @@ function EventRegistrationDialog({ event, onClose }: { event: EventItem; onClose
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [email, setEmail] = useState('');
-  const [verificationToken, setVerificationToken] = useState('');
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -517,14 +516,10 @@ function EventRegistrationDialog({ event, onClose }: { event: EventItem; onClose
     setIsSubmitting(true);
     const form = e.currentTarget;
     const fields = Object.fromEntries(new FormData(form).entries());
-    if (!verificationToken) {
-      setIsError(true); setMessage('Verify your email address before submitting this registration.'); setIsSubmitting(false); return;
-    }
     try {
-      const result = await api<{ reference_id: string }>(`/api/v1/events/${encodeURIComponent(event.slug)}/register`, { method: 'POST', body: JSON.stringify({ ...fields, verification_token: verificationToken }) });
+      const result = await api<{ reference_id: string }>(`/api/v1/events/${encodeURIComponent(event.slug)}/register`, { method: 'POST', body: JSON.stringify(fields) });
       setMessage(`Registration confirmed. Reference: ${result.data.reference_id}`);
       form.reset();
-      setEmail(''); setVerificationToken('');
     } catch (cause) {
       setIsError(true);
       setMessage(cause instanceof Error ? cause.message : 'Registration could not be submitted.');
@@ -541,8 +536,7 @@ function EventRegistrationDialog({ event, onClose }: { event: EventItem; onClose
       <p className="event-registration-name">Your registration will be linked to this event.</p>
       <form onSubmit={submit}>
         <TextField name="full_name" label="Full name" required autoComplete="name" maxLength={120} minLength={2} />
-        <TextField name="email" label="Email" type="email" required autoComplete="email" maxLength={254} value={email} onChange={(change) => { setEmail(change.currentTarget.value); setVerificationToken(''); }} />
-        <EmailVerificationControls key={email} email={email} verificationToken={verificationToken} onTokenChange={setVerificationToken} />
+        <TextField name="email" label="Email" type="email" required autoComplete="email" maxLength={254} />
         <TextField name="phone" label="Phone (optional)" autoComplete="tel" maxLength={40} />
         <button className="button button-dark" type="submit" disabled={isSubmitting}>{isSubmitting ? 'Submitting…' : 'Submit registration'}</button>
         <FormMessage text={message} error={isError} />
@@ -555,6 +549,7 @@ function EventsPage() {
   const result = useRemote<EventItem[]>('/api/v1/events?offset=0&limit=100');
   const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
   const upcoming = useMemo(() => (result.data || []).filter((event) => event.category === 'upcoming'), [result.data]);
+  const ongoing = useMemo(() => (result.data || []).filter((event) => event.category === 'ongoing'), [result.data]);
   const past = useMemo(() => (result.data || []).filter((event) => event.category === 'past').sort((a, b) => Date.parse(b.starts_at) - Date.parse(a.starts_at)), [result.data]);
 
   return <main className="events-page"><div className="events-page-inner">
@@ -563,6 +558,10 @@ function EventsPage() {
       <section className="events-list-section" aria-labelledby="upcoming-events-heading">
         <h2 id="upcoming-events-heading">Upcoming Events</h2>
         {upcoming.length ? <div className="event-showcase-grid">{upcoming.map((event) => <EventCard key={event.slug} event={event} onRegister={setSelectedEvent} />)}</div> : <p className="empty-state">No upcoming events at the moment.</p>}
+      </section>
+      <section className="events-list-section" aria-labelledby="ongoing-events-heading">
+        <h2 id="ongoing-events-heading">Ongoing Events</h2>
+        {ongoing.length ? <div className="event-showcase-grid">{ongoing.map((event) => <EventCard key={event.slug} event={event} />)}</div> : <p className="empty-state">There are no ongoing events right now.</p>}
       </section>
       <section className="events-list-section past-events-section" aria-labelledby="past-events-heading">
         <h2 id="past-events-heading">Past Events</h2>
@@ -598,7 +597,8 @@ function EventDetailPage() {
   return <main className="event-detail-page"><div className="event-detail-inner">
     <Link className="event-back-link" to="/events">← Back to Events</Link>
     <div className="event-detail-tags">
-      <span className="event-tag">{isUpcoming ? 'Upcoming event' : 'Past event'}</span>
+      <span className="event-tag">{isUpcoming ? 'Upcoming event' : isLive ? 'Ongoing event' : 'Past event'}</span>
+      {event.event_category && <span className="event-tag">{event.event_category}</span>}
       {event.registration_open && isUpcoming && <span className="event-tag open">Registration open</span>}
     </div>
     <h1 className="event-detail-title">{event.title}</h1>
@@ -689,58 +689,6 @@ function FormMessage({ text, error }: { text: string; error: boolean }) {
   return text ? <p className={error ? 'form-message error' : 'form-message'} role={error ? 'alert' : 'status'} aria-live="polite">{text}</p> : null;
 }
 
-function EmailVerificationControls({ email, verificationToken, onTokenChange }: { email: string; verificationToken: string; onTokenChange: (token: string) => void }) {
-  const [code, setCode] = useState('');
-  const [message, setMessage] = useState('');
-  const [isError, setIsError] = useState(false);
-  const [busyAction, setBusyAction] = useState<'send' | 'verify' | null>(null);
-  const [resendIn, setResendIn] = useState(0);
-  const [requested, setRequested] = useState(false);
-
-  useEffect(() => {
-    if (resendIn <= 0) return;
-    const timer = window.setTimeout(() => setResendIn((remaining) => remaining - 1), 1000);
-    return () => window.clearTimeout(timer);
-  }, [resendIn]);
-
-  async function requestCode() {
-    if (!emailIsValid(email)) {
-      setIsError(true); setMessage('Invalid email address'); return;
-    }
-    setBusyAction('send'); setMessage('Checking the email domain and sending a code…'); setIsError(false);
-    try {
-      const result = await api<{ message: string }>('/api/v1/auth/email-otp/request', { method: 'POST', body: JSON.stringify({ email: email.trim() }) });
-      setRequested(true); setResendIn(60); setCode(''); onTokenChange('');
-      setMessage(result.data.message);
-    } catch (cause) {
-      setIsError(true); setMessage(cause instanceof Error ? cause.message : 'The verification code could not be sent.');
-    } finally { setBusyAction(null); }
-  }
-
-  async function verifyCode() {
-    if (!requested || !/^\d{6}$/.test(code)) return;
-    setBusyAction('verify'); setMessage('Verifying your code…'); setIsError(false);
-    try {
-      const result = await api<{ verification_token: string; message: string }>('/api/v1/auth/email-otp/verify', { method: 'POST', body: JSON.stringify({ email: email.trim(), code }) });
-      onTokenChange(result.data.verification_token); setMessage(result.data.message);
-    } catch (cause) {
-      onTokenChange(''); setIsError(true); setMessage(cause instanceof Error ? cause.message : 'The code could not be verified.');
-    } finally { setBusyAction(null); }
-  }
-
-  return <div className="email-verification-controls">
-    <button className="button button-outline-dark" type="button" disabled={busyAction !== null || resendIn > 0 || !emailIsValid(email)} onClick={() => void requestCode()}>
-      {busyAction === 'send' ? 'Sending…' : resendIn > 0 ? `Resend code in ${resendIn}s` : 'Send verification code'}
-    </button>
-    <label className="field">Six-digit email code<input type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} disabled={!requested || busyAction === 'send'} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} /></label>
-    <button className="button button-outline-dark" type="button" disabled={busyAction !== null || code.length !== 6 || !requested || !!verificationToken} onClick={() => void verifyCode()}>
-      {busyAction === 'verify' ? 'Verifying…' : 'Verify code'}
-    </button>
-    {verificationToken && <p className="form-message" role="status">Email verified. You can now submit the form.</p>}
-    <FormMessage text={message} error={isError} />
-  </div>;
-}
-
 function ContactPage() {
   const settings = useContext(PublicSiteSettingsContext);
   const [message, setMessage] = useState(''); const [isError, setIsError] = useState(false);
@@ -769,7 +717,7 @@ function ContactPage() {
     setMessage('Sending your message…');
     try {
       const result = await api<{ reference_id: string }>('/api/v1/contact', { method: 'POST', body: JSON.stringify(fields) });
-      setMessage(`Your message has been received. Reference: ${result.data.reference_id}`); form.reset();
+      setMessage(`Your message has been received. Reference: ${result.data.reference_id}`); form.reset(); setFieldErrors({});
       api<{ submit_token: string }>('/api/v1/contact/challenge').then(nextChallenge => setSubmitToken(nextChallenge.data.submit_token)).catch(() => setSubmitToken(''));
     } catch (cause) {
       const error = cause as Error & { field?: string };
@@ -815,6 +763,123 @@ function JoinPage() {
 
 type MemberAuthUser = { id: number; name?: string | null; login_id: string; email?: string | null; role: string };
 type MemberProfileData = { display_name: string; phone: string | null; academic_program: string | null; semester: string | null };
+type SupportTicketSummary = { reference_id: string; subject: string; category: string; priority: string; status: string; assigned_to?: number | null; created_at: string; updated_at: string };
+type SupportTicketMessage = { id: number; body: string; internal: boolean; created_at: string };
+type SupportTicketDetail = { reference_id: string; subject: string; category: string; priority: string; status: string; messages: SupportTicketMessage[] };
+
+function MemberSupportTickets({ csrfToken }: { csrfToken: string }) {
+  const [tickets, setTickets] = useState<SupportTicketSummary[]>([]);
+  const [ticketTotal, setTicketTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const [statusFilter, setStatusFilter] = useState('');
+  const [selectedTicket, setSelectedTicket] = useState<SupportTicketDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [isError, setIsError] = useState(false);
+
+  async function loadTickets(nextOffset = 0, status = statusFilter) {
+    setLoading(true);
+    try {
+      const query = new URLSearchParams({ offset: String(nextOffset), limit: '20' });
+      if (status) query.set('status', status);
+      const result = await api<SupportTicketSummary[]>(`/api/v1/support/tickets?${query}`);
+      setTickets(result.data);
+      setTicketTotal(result.pagination?.total || 0);
+      setOffset(nextOffset);
+      setSelectedTicket(null);
+      setNotice('');
+      setIsError(false);
+    } catch (cause) {
+      setNotice(cause instanceof Error ? cause.message : 'Support requests could not be loaded.');
+      setIsError(true);
+    } finally { setLoading(false); }
+  }
+
+  useEffect(() => { void loadTickets(0, statusFilter); }, [statusFilter, csrfToken]);
+
+  async function openTicket(referenceId: string) {
+    try {
+      const result = await api<SupportTicketDetail>(`/api/v1/support/tickets/${encodeURIComponent(referenceId)}`);
+      setSelectedTicket(result.data);
+      setNotice('');
+      setIsError(false);
+    } catch (cause) {
+      setNotice(cause instanceof Error ? cause.message : 'The support request could not be opened.');
+      setIsError(true);
+    }
+  }
+
+  async function createTicket(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = Object.fromEntries(new FormData(form).entries());
+    setSaving(true); setNotice('Creating your support request…'); setIsError(false);
+    try {
+      const result = await api<{ reference_id: string }>('/api/v1/support/tickets', {
+        method: 'POST', headers: { 'X-CSRF-Token': csrfToken },
+        body: JSON.stringify({ subject: fields.subject, category: fields.category, priority: fields.priority, message: fields.message }),
+      });
+      form.reset();
+      await loadTickets(0);
+      await openTicket(result.data.reference_id);
+      setNotice(`Support request ${result.data.reference_id} was created.`);
+    } catch (cause) {
+      setNotice(cause instanceof Error ? cause.message : 'Your support request could not be created.');
+      setIsError(true);
+    } finally { setSaving(false); }
+  }
+
+  async function replyToTicket(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedTicket) return;
+    const form = event.currentTarget;
+    const body = new FormData(form).get('body');
+    setSaving(true); setNotice('Sending your reply…'); setIsError(false);
+    try {
+      await api(`/api/v1/support/tickets/${encodeURIComponent(selectedTicket.reference_id)}/messages`, {
+        method: 'POST', headers: { 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ body }),
+      });
+      form.reset();
+      const referenceId = selectedTicket.reference_id;
+      await loadTickets(offset);
+      await openTicket(referenceId);
+      setNotice('Your reply was added to the conversation.');
+    } catch (cause) {
+      setNotice(cause instanceof Error ? cause.message : 'Your reply could not be sent.');
+      setIsError(true);
+    } finally { setSaving(false); }
+  }
+
+  return <section className="form-card support-center" aria-labelledby="member-support-title">
+    <h2 id="member-support-title">Support and complaints</h2>
+    <p className="muted">Create a private request, follow its status, and reply in the conversation. Your requests are visible only to you and authorized staff.</p>
+    <form className="support-create-form" onSubmit={createTicket}>
+      <label className="field">Subject<input name="subject" required minLength={3} maxLength={180} /></label>
+      <label className="field">Category<select name="category" defaultValue="other"><option value="account">Account</option><option value="membership">Membership</option><option value="event">Event</option><option value="technical">Technical</option><option value="billing">Billing</option><option value="other">Other</option></select></label>
+      <label className="field">Priority<select name="priority" defaultValue="normal"><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></label>
+      <label className="field support-message-field">Describe your request<textarea name="message" required minLength={10} maxLength={5000} rows={4} /></label>
+      <button className="button button-dark" type="submit" disabled={saving}>Create support request</button>
+    </form>
+    <div className="support-list-heading">
+      <h3>Your requests</h3>
+      <label className="field">Filter by status<select aria-label="Filter support requests by status" value={statusFilter} onChange={(event) => setStatusFilter(event.currentTarget.value)}><option value="">All statuses</option><option value="open">Open</option><option value="in_progress">In progress</option><option value="waiting">Waiting</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></label>
+    </div>
+    {loading ? <p role="status">Loading your support requests…</p> : tickets.length ? <>
+      <div className="support-ticket-list" aria-label="Your support requests">{tickets.map(ticket => <article className="support-ticket-card" key={ticket.reference_id}>
+        <div><h4>{ticket.subject}</h4><p className="muted">{ticket.reference_id} · {ticket.category} · {ticket.priority} · {ticket.status.replaceAll('_', ' ')}</p></div>
+        <button className="button button-outline-dark" type="button" onClick={() => void openTicket(ticket.reference_id)}>View conversation</button>
+      </article>)}</div>
+      <div className="support-pagination"><span className="muted">Showing {offset + 1}–{Math.min(offset + tickets.length, ticketTotal)} of {ticketTotal}</span><button className="button button-outline-dark" type="button" disabled={offset === 0 || loading} onClick={() => void loadTickets(Math.max(0, offset - 20))}>Previous</button><button className="button button-outline-dark" type="button" disabled={offset + 20 >= ticketTotal || loading} onClick={() => void loadTickets(offset + 20)}>Next</button></div>
+    </> : <p className="muted" role="status">{statusFilter ? 'No requests match this status.' : 'You have not created a support request yet.'}</p>}
+    {selectedTicket && <section className="support-ticket-detail" aria-labelledby="support-conversation-title">
+      <div className="support-list-heading"><div><h3 id="support-conversation-title">{selectedTicket.subject}</h3><p className="muted">{selectedTicket.reference_id} · {selectedTicket.status.replaceAll('_', ' ')}</p></div><button className="button button-outline-dark" type="button" onClick={() => setSelectedTicket(null)}>Close conversation</button></div>
+      <div className="support-ticket-thread" aria-label="Support conversation">{selectedTicket.messages.filter(item => !item.internal).map(item => <article className="support-ticket-message" key={item.id}><p>{item.body}</p><time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString()}</time></article>)}</div>
+      <form onSubmit={replyToTicket}><label className="field">Your reply<textarea name="body" required minLength={2} maxLength={5000} rows={3} /></label><button className="button button-dark" type="submit" disabled={saving}>Send reply</button></form>
+    </section>}
+    <FormMessage text={notice} error={isError} />
+  </section>;
+}
 
 function MemberPortalPage() {
   const [user, setUser] = useState<MemberAuthUser | null>(null);
@@ -860,9 +925,10 @@ function MemberPortalPage() {
     setMessage('Signing in…'); setIsError(false);
     const fields = Object.fromEntries(new FormData(form).entries());
     try {
-      const session = await api<{ user: MemberAuthUser; csrf_token: string }>('/api/v1/auth/login', {
+      const session = await api<{ user?: MemberAuthUser; csrf_token?: string }>('/api/v1/auth/login', {
         method: 'POST', body: JSON.stringify({ login_id: fields.login_id, password: fields.password }),
       });
+      if (!session.data.user || !session.data.csrf_token) throw new Error('Sign-in response was incomplete.');
       if (session.data.user.role !== 'member') {
         window.location.assign('/admin/');
         return;
@@ -914,7 +980,8 @@ function MemberPortalPage() {
     <SectionTitle eyebrow="Member account" title={user ? 'Your member profile' : 'Member sign in'}>
       Member accounts are created by a Super Administrator. Contact the society office to request access or a password update.
     </SectionTitle>
-    {loading ? <LoadState error="" /> : user ? <div className="member-account-grid">
+    {loading ? <LoadState error="" /> : user ? <>
+      <div className="member-account-grid">
       <section className="form-card">
         <h2>Private profile</h2>
         <p className="muted">This information is not published to the public committee directory.</p>
@@ -934,7 +1001,9 @@ function MemberPortalPage() {
         <p>Only a Super Administrator can change account passwords. Contact the society office if you need an update.</p>
         <button className="button button-outline-dark" type="button" onClick={signOut}>Sign out</button>
       </aside>
-    </div> : <div className="member-account-grid">
+      </div>
+      <MemberSupportTickets csrfToken={csrfToken} />
+    </> : <div className="member-account-grid">
       <section className="form-card">
         <h2>Sign in</h2>
         <p className="muted">Self-signup is disabled. Your User ID and permanent password are provided by a Super Administrator.</p>

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { DashboardErrorBoundary } from './dashboard-error-boundary';
+import { PlatformDashboard } from './super-admin-dashboard';
 
 type Overview = {
   monthly_activity: { month: string; applications: number; registrations: number }[];
@@ -10,6 +12,7 @@ type Overview = {
 function Analytics() {
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
     async function refresh(event?: Event) {
@@ -25,11 +28,12 @@ function Analytics() {
     }
     const onUpdated = (event: Event) => { void refresh(event); };
     window.addEventListener('ccrc:admin-dashboard-updated', onUpdated);
+    void refresh();
     return () => { active = false; window.removeEventListener('ccrc:admin-dashboard-updated', onUpdated); };
-  }, []);
+  }, [attempt]);
 
-  if (error) return <p role="alert">{error}</p>;
-  if (!data) return <p>Sign in to load administrative activity.</p>;
+  if (error) return <div className="analytics-error" role="alert"><p>{error}</p><button type="button" onClick={() => setAttempt(current => current + 1)}>Retry activity</button></div>;
+  if (!data) return <div className="analytics-loading" role="status" aria-busy="true"><span />Loading administrative activity…</div>;
   return <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1.5fr) minmax(220px, 1fr)', gap: '1.5rem', alignItems: 'start' }}>
     <div role="img" aria-label="Bar chart of monthly membership applications and event registrations for the last six months" style={{ width: '100%', height: 280 }}>
       <ResponsiveContainer width="100%" height="100%"><BarChart data={data.monthly_activity} margin={{ top: 10, right: 12, left: -18, bottom: 5 }}>
@@ -47,4 +51,14 @@ function Analytics() {
 }
 
 const root = document.getElementById('admin-analytics');
-if (root) createRoot(root).render(<Analytics />);
+if (root) createRoot(root).render(<DashboardErrorBoundary label="Activity overview"><Analytics /></DashboardErrorBoundary>);
+
+const platformRoot = document.getElementById('platform-dashboard-root');
+if (platformRoot) {
+  const returnToAdministration = () => window.dispatchEvent(new Event('ccrc:platform-exit'));
+  createRoot(platformRoot).render(
+    <DashboardErrorBoundary label="Platform dashboard" onReturn={returnToAdministration}>
+      <PlatformDashboard />
+    </DashboardErrorBoundary>
+  );
+}

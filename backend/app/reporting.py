@@ -2,8 +2,8 @@ import csv
 import io
 from collections import Counter
 from datetime import date, datetime, time, timedelta, timezone
+from html import escape
 from io import BytesIO
-from xml.sax.saxutils import escape
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill

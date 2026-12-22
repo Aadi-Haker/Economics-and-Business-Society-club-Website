@@ -16,3 +16,5 @@ reportlab==4.4.9
 Pillow==13.0.0
 PyYAML==6.0.5
 redis==8.1.0
+python-multipart==0.0.37
+boto3==1.37.16

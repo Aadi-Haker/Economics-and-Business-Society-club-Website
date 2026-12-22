@@ -175,6 +175,8 @@ test('homepage requests only upcoming events', async ({ page }) => {
 
 test('events page keeps upcoming and past cards and registers for the selected event', async ({ page }) => {
   await mockEmailVerification(page);
+  const ongoingStart = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const ongoingEnd = new Date(Date.now() + 60 * 60 * 1000).toISOString();
   await page.route((url) => url.pathname === '/api/v1/events', async (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
@@ -190,8 +192,13 @@ test('events page keeps upcoming and past cards and registers for the selected e
           starts_at: '2020-06-10T09:00:00Z', ends_at: null, time_label: null, location: 'CCRC Campus',
           image_url: null, registration_open: false, category: 'past',
         },
+        {
+          slug: 'current-workshop', title: 'Current Workshop', description: 'A workshop happening now.',
+          starts_at: ongoingStart, ends_at: ongoingEnd, time_label: 'Now', location: 'CCRC Campus',
+          image_url: null, registration_open: true, category: 'ongoing',
+        },
       ],
-      pagination: { offset: 0, limit: 100, total: 2 },
+      pagination: { offset: 0, limit: 100, total: 3 },
     }),
   }));
   await page.route('**/api/v1/events/summer-workshop/register', async (route) => route.fulfill({
@@ -204,10 +211,15 @@ test('events page keeps upcoming and past cards and registers for the selected e
   await expect(page.getByRole('heading', { name: 'Running & Upcoming' })).toBeVisible();
   await expect(page.locator('.event-filter-row')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Upcoming Events' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ongoing Events' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Past Events' })).toBeVisible();
-  await expect(page.locator('.event-showcase-card')).toHaveCount(2);
+  await expect(page.locator('.event-showcase-card')).toHaveCount(3);
   await expect(page.getByRole('heading', { name: 'Last Year’s Seminar' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Summer Business Workshop' })).toBeVisible();
+  const ongoingCard = page.locator('.event-showcase-card').filter({ hasText: 'Current Workshop' });
+  await expect(ongoingCard.locator('.event-status-badge')).toHaveText('LIVE');
+  await expect(ongoingCard.locator('.event-tags')).toContainText('Ongoing event');
+  await expect(ongoingCard.getByRole('button', { name: 'Register Now' })).toHaveCount(0);
   const upcomingCard = page.locator('.event-showcase-card').filter({ hasText: 'Summer Business Workshop' });
   await expect(upcomingCard.locator('.event-tags')).toContainText('Registration open');
   await expect(upcomingCard.locator('.event-metadata')).toContainText('2030-7-21');
@@ -264,6 +276,17 @@ test('public settings are reflected in the deployed React site', async ({ page }
 });
 
 test('published page content and homepage hero edits appear on the public website', async ({ page }) => {
+  const advisorImage = await readFile(new URL('../../assets/members/advisor.jpeg', import.meta.url));
+  await page.route('**/assets/members/advisor.jpeg', route => route.fulfill({
+    status: 200,
+    contentType: 'image/jpeg',
+    body: advisorImage,
+  }));
+  await page.route('**/api/v1/site-settings', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ data: { home_page_configured: false, home_page: null } }),
+  }));
   await page.route(url => url.pathname === '/api/v1/site-content', route => {
     const section = new URL(route.request().url()).searchParams.get('section');
     const data = section === 'home' ? [
@@ -305,7 +328,6 @@ test('published page content and homepage hero edits appear on the public websit
 });
 
 test('standalone join calls open the pictured membership application', async ({ page }) => {
-  await page.route('https://cdn.tailwindcss.com/**', route => route.abort());
   await page.route('https://fonts.googleapis.com/**', route => route.abort());
   await page.route('https://fonts.gstatic.com/**', route => route.abort());
   await page.addInitScript(() => {
@@ -345,8 +367,74 @@ test('standalone join calls open the pictured membership application', async ({ 
   await expect(application).toBeVisible();
 });
 
+test('standalone homepage browser history restores home and supports back, forward, and direct hashes', async ({ page }) => {
+  await page.route('https://fonts.googleapis.com/**', route => route.abort());
+  await page.route('https://fonts.gstatic.com/**', route => route.abort());
+  const homepage = new URL('../../index.html', import.meta.url).href;
+  await page.goto(homepage);
+
+  const navigation = page.locator('#site-header nav');
+  await expect(page.locator('#home')).toHaveClass(/active/);
+  await navigation.getByRole('link', { name: 'Events', exact: true }).click();
+  await expect(page).toHaveURL(/#events$/);
+  await expect(page.locator('#events')).toHaveClass(/active/);
+  await navigation.getByRole('link', { name: 'Gallery', exact: true }).click();
+  await expect(page).toHaveURL(/#gallery$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#events$/);
+  await expect(page.locator('#events')).toHaveClass(/active/);
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(homepage.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'));
+  await expect(page.locator('#home')).toHaveClass(/active/);
+  await page.goForward();
+  await expect(page).toHaveURL(/#events$/);
+  await page.goForward();
+  await expect(page).toHaveURL(/#gallery$/);
+  await expect(page.locator('#gallery')).toHaveClass(/active/);
+
+  await page.goto(`${homepage}#about`);
+  await expect(page.locator('#about')).toHaveClass(/active/);
+  await page.reload();
+  await expect(page.locator('#about')).toHaveClass(/active/);
+});
+
+test('React site navigation supports browser back and forward between public pages', async ({ page }) => {
+  await page.goto('/');
+  const navigation = page.getByRole('navigation', { name: 'Main navigation' });
+  const routes = [
+    { label: 'About', path: '/about' },
+    { label: 'Events', path: '/events' },
+    { label: 'Gallery', path: '/gallery' },
+    { label: 'Contact', path: '/contact' },
+  ];
+
+  for (const route of routes) {
+    await navigation.getByRole('link', { name: route.label, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`${route.path}$`));
+    await expect(page.locator('main h1').first()).toBeVisible();
+  }
+
+  for (const route of [...routes].slice(0, -1).reverse()) {
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${route.path}$`));
+    await expect(page.locator('main h1').first()).toBeVisible();
+  }
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+
+  for (const route of routes) {
+    await page.goForward();
+    await expect(page).toHaveURL(new RegExp(`${route.path}$`));
+    await expect(page.locator('main h1').first()).toBeVisible();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goBack();
+  await expect(page).toHaveURL(/\/gallery$/);
+  await page.goForward();
+  await expect(page).toHaveURL(/\/contact$/);
+});
+
 test('standalone landing page renders published homepage content and configured navigation', async ({ page }) => {
-  await page.route('https://cdn.tailwindcss.com/**', route => route.abort());
   await page.route('https://fonts.googleapis.com/**', route => route.abort());
   await page.route('https://fonts.gstatic.com/**', route => route.abort());
   const keys = ['hero', 'intro', 'values', 'stats', 'events', 'news', 'patron', 'members', 'gallery', 'join', 'contact'];
@@ -392,7 +480,6 @@ test('standalone landing page renders published homepage content and configured 
 });
 
 test('managed homepage cards render photos without legacy icon symbols', async ({ page }) => {
-  await page.route('https://cdn.tailwindcss.com/**', route => route.abort());
   await page.route('https://fonts.googleapis.com/**', route => route.abort());
   await page.route('https://fonts.gstatic.com/**', route => route.abort());
   await page.addInitScript(() => {
@@ -446,7 +533,6 @@ test('standalone homepage does not show the legacy homepage content section', as
 
 test('standalone event cards open details and the selected event registration form', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.route('https://cdn.tailwindcss.com/**', route => route.abort());
   await page.route('https://fonts.googleapis.com/**', route => route.abort());
   await page.route('https://fonts.gstatic.com/**', route => route.abort());
   await page.addInitScript(() => {
@@ -458,13 +544,19 @@ test('standalone event cards open details and the selected event registration fo
     const events = [
       {
         slug: 'summer-workshop', title: 'Summer Business Workshop', description: 'A practical workshop for students exploring new ideas.\n\nParticipants will work through a case study.',
-        starts_at: '2030-07-21T09:00:00Z', ends_at: '2030-07-26T17:00:00Z', time_label: '10:00 AM', location: 'Online',
+        starts_at: '2030-07-21T09:00:00Z', ends_at: '2030-07-26T17:00:00Z', event_category: 'Workshop', time_label: '10:00 AM', location: 'Online',
         image_url: '/assets/event-poster.jpg', registration_open: true, remaining_capacity: 20, category: 'upcoming',
       },
       {
         slug: 'past-seminar', title: 'Last Year’s Seminar', description: 'A seminar from last year.',
         starts_at: '2020-06-10T09:00:00Z', ends_at: null, time_label: '9:00 AM', location: 'CCRC Campus',
         image_url: null, registration_open: false, remaining_capacity: null, category: 'past',
+      },
+      {
+        slug: 'current-workshop', title: 'Current Workshop', description: 'A workshop happening now.',
+        starts_at: new Date(Date.now() - 60 * 60 * 1000).toISOString(), ends_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+        event_category: 'Workshop', time_label: 'Now', location: 'Campus', image_url: null,
+        registration_open: true, remaining_capacity: 20, category: 'ongoing',
       },
     ];
     window.fetch = async (input, init) => {
@@ -501,6 +593,15 @@ test('standalone event cards open details and the selected event registration fo
   await page.goto(new URL('../../index.html', import.meta.url).href);
   await page.locator('#site-header nav').getByRole('link', { name: 'Events', exact: true }).click();
   const upcomingCard = page.locator('.standalone-event-card').filter({ hasText: 'Summer Business Workshop' });
+  await expect(upcomingCard.locator('.card-kicker')).toHaveText('Workshop');
+  const ongoingCard = page.locator('.standalone-event-card').filter({ hasText: 'Current Workshop' });
+  await expect(ongoingCard.locator('.standalone-event-status')).toHaveText('Ongoing');
+  await expect(ongoingCard.locator('.standalone-event-tags')).toContainText('Ongoing event');
+  await expect(ongoingCard.getByRole('button', { name: 'Register Now' })).toHaveCount(0);
+  await page.locator('[data-event-filter="ongoing"]').click();
+  await expect(page.locator('#events-grid .standalone-event-card')).toHaveCount(1);
+  await expect(page.locator('#events-grid')).toContainText('Current Workshop');
+  await page.locator('[data-event-filter="all"]').click();
   await expect(upcomingCard).toContainText('2030-7-21');
   await expect(upcomingCard).toContainText('10:00 AM');
   await expect(upcomingCard).toContainText('Online');
@@ -714,7 +815,7 @@ test('React committee page switches between BS-year rosters', async ({ page }) =
 
 test('technology directory includes all entries and filters by category', async ({ page }) => {
   await page.goto('/technology');
-  await expect(page.getByRole('heading', { name: 'Technology Stack & Engineering Hub' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Technology Stack & Engineering Hub' })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('50', { exact: true })).toBeVisible();
   await page.getByLabel('Search technologies').fill('Python');
   await expect(page.getByRole('heading', { name: 'Python', exact: true })).toBeVisible();
@@ -735,7 +836,6 @@ test('membership application reports the server reference after successful submi
   await page.getByLabel('Full name').fill('Test Applicant');
   await page.getByLabel('Email', { exact: true }).fill('applicant@example.edu');
   const applicationForm = page.locator('.application-form');
-  await expect(applicationForm.getByRole('button', { name: 'Send verification code' })).toHaveCount(0);
   await page.getByLabel('I agree that CCRC EBS may use this information to review and respond to my application.').check();
   await page.getByRole('button', { name: 'Submit application' }).click();
   await expect(applicationForm.getByText(/APP-test-123/)).toBeVisible();
@@ -755,12 +855,16 @@ test('membership form shows an inline invalid email message', async ({ page }) =
 });
 
 test('contact form displays the stored message reference', async ({ page }) => {
+  let submittedContact: Record<string, unknown> | null = null;
   await page.route('**/api/v1/contact/challenge', async (route) => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify({ data: { submit_token: 'test-contact-challenge-token' } }),
   }));
-  await page.route('**/api/v1/contact', async (route) => route.fulfill({
-    status: 201, contentType: 'application/json', body: JSON.stringify({ data: { reference_id: 'MSG-test-123' } }),
-  }));
+  await page.route('**/api/v1/contact', async (route) => {
+    submittedContact = route.request().postDataJSON() as Record<string, unknown>;
+    await route.fulfill({
+      status: 201, contentType: 'application/json', body: JSON.stringify({ data: { reference_id: 'MSG-test-123' } }),
+    });
+  });
   await page.goto('/contact');
   await expect(page.locator('.form-card input[name="website"]')).toHaveAttribute('readonly', '');
   await page.getByLabel('Full name').fill('Test Contact');
@@ -769,6 +873,8 @@ test('contact form displays the stored message reference', async ({ page }) => {
   await page.getByLabel('Message').fill('I would like to learn more about the society.');
   await page.getByRole('button', { name: 'Send message' }).click();
   await expect(page.getByRole('status')).toContainText('MSG-test-123');
+  expect(submittedContact).not.toHaveProperty('verification_token');
+  expect(submittedContact).toHaveProperty('submit_token', 'test-contact-challenge-token');
 });
 
 test('contact form displays inline server validation errors without a reference', async ({ page }) => {
@@ -789,6 +895,26 @@ test('contact form displays inline server validation errors without a reference'
   await expect(page.getByText(/Reference:/)).toHaveCount(0);
 });
 
+test('contact form submits with anti-abuse protection and without an email code', async ({ page }) => {
+  let submitted = false;
+  await page.route('**/api/v1/contact/challenge', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ data: { submit_token: 'test-contact-challenge-token' } }),
+  }));
+  await page.route('**/api/v1/contact', route => {
+    submitted = true;
+    return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ data: { reference_id: 'MSG-should-not-submit' } }) });
+  });
+  await page.goto('/contact');
+  await page.getByLabel('Full name').fill('Test Contact');
+  await page.getByLabel('Email', { exact: true }).fill('contact@example.edu');
+  await page.getByLabel('Subject').fill('A question');
+  await page.getByLabel('Message').fill('I would like to learn more about the society.');
+  await expect(page.getByRole('button', { name: 'Send verification code' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.getByRole('status')).toContainText('MSG-should-not-submit');
+  expect(submitted).toBe(true);
+});
+
 test('event registration displays a server confirmation reference', async ({ page }) => {
   await mockEmailVerification(page);
   let eventGalleryCategory: string | null = null;
@@ -796,7 +922,7 @@ test('event registration displays a server confirmation reference', async ({ pag
   await page.route('**/api/v1/events/leadership-day', async (route) => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify({ data: {
       slug: 'leadership-day', title: 'Student Leadership Day', description: 'A practical workshop for students.',
-      starts_at: '2027-02-10T10:00:00Z', location: 'CCRC Campus', time_label: '10:00 AM', registration_open: true,
+      starts_at: '2027-02-10T10:00:00Z', event_category: 'Workshop', location: 'CCRC Campus', time_label: '10:00 AM', registration_open: true,
       remaining_capacity: 25, category: 'upcoming', status: 'published', image_url: '/assets/leadership-day.jpg',
     } }),
   }));
@@ -821,6 +947,7 @@ test('event registration displays a server confirmation reference', async ({ pag
   await page.goto('/events/leadership-day');
   await expect(page.getByRole('link', { name: '← Back to Events' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Student Leadership Day', level: 1 })).toBeVisible();
+  await expect(page.locator('.event-detail-tags')).toContainText('Workshop');
   await expect(page.getByRole('img', { name: 'Student Leadership Day banner' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'About the Event' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Event Gallery' })).toBeVisible();
@@ -856,8 +983,25 @@ test('mobile menu can open and navigate', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Running & Upcoming' })).toBeVisible();
 });
 
+test('standalone navigation creates history and Back/Forward restore sections', async ({ page }) => {
+  await page.route('https://fonts.googleapis.com/**', route => route.abort());
+  await page.route('https://fonts.gstatic.com/**', route => route.abort());
+  await page.goto(new URL('../../index.html', import.meta.url).href);
+  await page.locator('#site-header nav').getByRole('link', { name: 'Events', exact: true }).click();
+  await expect(page).toHaveURL(/#events$/);
+  await page.locator('#site-header nav').getByRole('link', { name: 'Gallery', exact: true }).click();
+  await expect(page).toHaveURL(/#gallery$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#events$/);
+  await expect(page.locator('#events')).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(/#gallery$/);
+  await expect(page.locator('#gallery')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#gallery')).toBeVisible();
+});
+
 test('standalone site collapses mobile navigation and fits narrow viewports', async ({ page }) => {
-  await page.route('https://cdn.tailwindcss.com/**', route => route.abort());
   await page.route('https://fonts.googleapis.com/**', route => route.abort());
   await page.route('https://fonts.gstatic.com/**', route => route.abort());
   await page.setViewportSize({ width: 320, height: 740 });

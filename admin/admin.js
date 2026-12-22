@@ -28,6 +28,8 @@ let auditRecords = [];
 let auditDeletableTotal = 0;
 let recycleBinRecords = [];
 let recycleBinTotal = 0;
+let supportTicketRecords = [];
+let selectedSupportTicket = null;
 let assignmentRecords = [];
 let executiveRecords = [];
 let taskRecords = [];
@@ -48,11 +50,13 @@ const viewListKeys = {
   roles: 'roles',
   audit: 'audit',
   'recycle-bin': 'recycleBin',
-  registrations: 'registrations'
+  registrations: 'registrations',
+  tickets: 'tickets'
 };
 
 const viewPermissions = {
   overview: ['dashboard:view'],
+  platform: ['accounts:manage'],
   applications: ['applications:manage'],
   messages: ['contacts:manage'],
   members: ['members:manage', 'members:read'],
@@ -65,11 +69,12 @@ const viewPermissions = {
   users: ['accounts:manage'],
   roles: ['roles:manage'],
   audit: ['audit:read'],
-  'recycle-bin': ['members:manage', 'events:manage', 'announcements:manage', 'gallery:manage', 'site_content:manage']
+  'recycle-bin': ['members:manage', 'events:manage', 'announcements:manage', 'gallery:manage', 'site_content:manage'],
+  tickets: ['accounts:manage']
 };
 
 const hasPermission = permission => currentPermissions.has(permission);
-const canView = view => view === 'users'
+const canView = view => view === 'platform' || view === 'users'
   ? currentRole === 'super_administrator' && hasPermission('accounts:manage')
   : (viewPermissions[view] || []).some(hasPermission);
 const canManageMembers = () => hasPermission('members:manage');
@@ -247,7 +252,9 @@ function showDashboard(user) {
   currentUserId = user.id;
   currentPermissions = new Set(user.permissions || []);
   const allowedViews = Object.keys(viewPermissions).filter(canView);
-  activeView = canView('applications') ? 'applications' : (canView('overview') ? 'overview' : (allowedViews[0] || 'events'));
+  activeView = canView('platform') ? 'platform' : (canView('applications') ? 'applications' : (canView('overview') ? 'overview' : (allowedViews[0] || 'events')));
+  document.getElementById('platform-dashboard-root').classList.toggle('hidden', activeView !== 'platform');
+  document.body.classList.toggle('platform-mode', activeView === 'platform');
   document.querySelectorAll('[data-view]').forEach(button => {
     button.hidden = !canView(button.dataset.view);
     button.setAttribute('aria-pressed', String(button.dataset.view === activeView));
@@ -280,6 +287,8 @@ function showDashboard(user) {
 
 function showLogin() {
   csrfToken = '';
+  document.body.classList.remove('platform-mode');
+  document.getElementById('platform-dashboard-root').classList.add('hidden');
   document.getElementById('dashboard').classList.add('hidden');
   currentRole = '';
   currentUserLabel = '';
@@ -291,6 +300,8 @@ function showLogin() {
 }
 
 function showPasswordReset(token) {
+  document.body.classList.remove('platform-mode');
+  document.getElementById('platform-dashboard-root').classList.add('hidden');
   document.getElementById('dashboard').classList.add('hidden');
   document.getElementById('reset-token').value = token;
   ['login-panel', 'reset-password-panel'].forEach(id => {
@@ -857,6 +868,63 @@ function renderMessages() {
   }
 }
 
+function renderSupportTickets() {
+  const head = document.getElementById('records-head');
+  const body = document.getElementById('records-body');
+  head.replaceChildren();
+  body.replaceChildren();
+  const heading = document.createElement('tr');
+  ['Reference / member', 'Created', 'Subject', 'Category / priority', 'Status / assignee', 'Action'].forEach(text => {
+    const cell = document.createElement('th');
+    cell.scope = 'col';
+    cell.textContent = text;
+    heading.append(cell);
+  });
+  head.append(heading);
+  supportTicketRecords.forEach(ticket => {
+    const row = document.createElement('tr');
+    addCell(row, `${ticket.reference_id}\n${ticket.owner_email || `Member account ${ticket.owner_user_id || '—'}`}`);
+    addCell(row, new Date(ticket.created_at).toLocaleString());
+    addCell(row, ticket.subject);
+    addCell(row, `${ticket.category}\n${ticket.priority}`);
+    addCell(row, `${ticket.status.replaceAll('_', ' ')}\n${ticket.assigned_to ? `Staff #${ticket.assigned_to}` : 'Unassigned'}`);
+    const actions = document.createElement('td');
+    addButton(actions, 'Review', false, () => { void openSupportTicket(ticket.reference_id); });
+    row.append(actions);
+    body.append(row);
+  });
+  if (!supportTicketRecords.length) emptyTable(body, 'No support tickets match this status.');
+}
+
+async function openSupportTicket(referenceId) {
+  try {
+    const ticket = await apiRequest(`/api/v1/support/tickets/${encodeURIComponent(referenceId)}`);
+    selectedSupportTicket = ticket;
+    document.getElementById('admin-ticket-title').textContent = `${ticket.subject} · ${ticket.reference_id}`;
+    document.getElementById('admin-ticket-contact').textContent = `${ticket.owner_email || `Member account ${ticket.owner_user_id || '—'}`} · Category: ${ticket.category}`;
+    document.getElementById('admin-ticket-status').value = ticket.status;
+    document.getElementById('admin-ticket-priority').value = ticket.priority;
+    document.getElementById('admin-ticket-assignee').value = ticket.assigned_to || '';
+    document.getElementById('admin-ticket-thread').replaceChildren();
+    (ticket.messages || []).forEach(message => {
+      const entry = document.createElement('article');
+      entry.className = `reply-entry${message.internal ? ' sent' : ''}`;
+      const label = document.createElement('strong');
+      label.textContent = `${message.internal ? 'Internal staff note' : 'Conversation message'} · ${new Date(message.created_at).toLocaleString()}`;
+      const content = document.createElement('p');
+      content.textContent = message.body;
+      entry.append(label, content);
+      document.getElementById('admin-ticket-thread').append(entry);
+    });
+    document.getElementById('admin-ticket-reply-form').reset();
+    document.getElementById('admin-ticket-detail').classList.remove('hidden');
+    setMessage('admin-ticket-update-message', '', false);
+    setMessage('admin-ticket-reply-message', '', false);
+  } catch (error) {
+    setMessage('dashboard-message', error.message);
+  }
+}
+
 function openReplyDialog(message) {
   selectedMessage = message;
   document.getElementById('reply-message-details').textContent = `${message.full_name} · ${message.email} · ${message.reference_id}`;
@@ -961,6 +1029,9 @@ function editMember(member) {
   form.elements.social_links.value = JSON.stringify(member.social_links || {}, null, 2);
   form.elements.public_contact.checked = Boolean(member.public_contact);
   form.elements.is_active.checked = Boolean(member.is_active);
+  document.getElementById('member-email-status').textContent = member.email
+    ? member.email_verified_at ? 'This email address is verified.' : 'This existing address is unverified; verify it before publishing.'
+    : '';
   form.classList.remove('hidden');
   form.elements.full_name.focus();
 }
@@ -1027,10 +1098,15 @@ function renderEvents() {
   head.append(heading);
   eventRecords.forEach(event => {
     const row = document.createElement('tr');
-    addCell(row, `${event.title}\n${event.slug}`);
+    addCell(row, `${event.title}\n${event.event_category || 'General'} · ${event.slug}`);
     addCell(row, `${new Date(event.starts_at).toLocaleString()}\n${event.location}`);
     addCell(row, `${event.registered_count}${event.capacity == null ? '' : ` / ${event.capacity}`}`);
-    addCell(row, `${event.status === 'published' ? 'Published' : 'Draft'} · ${event.approval_status || 'not_required'}`);
+    const publicationStatus = event.approval_status === 'pending'
+      ? 'Awaiting approval'
+      : event.status === 'scheduled'
+        ? 'Scheduled'
+        : event.status === 'archived' ? 'Archived' : event.status === 'published' ? 'Published' : 'Draft';
+    addCell(row, publicationStatus);
     const actions = document.createElement('td');
     const controls = document.createElement('div');
     controls.className = 'row-action';
@@ -1072,6 +1148,7 @@ function renderEvents() {
   });
   if (!eventRecords.length) {
     const message = eventFilter === 'upcoming' ? 'No upcoming events are available.'
+      : eventFilter === 'ongoing' ? 'No ongoing events are available.'
       : eventFilter === 'past' ? 'No past events are available.'
         : 'No events are available.';
     emptyTable(body, message);
@@ -1328,15 +1405,23 @@ function editAnnouncement(item) {
   form.elements.title.focus();
 }
 
+function dateTimeLocalValue(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+  return date.toISOString().slice(0, 16);
+}
+
 function editEvent(event) {
   const form = document.getElementById('event-form');
-  const localStart = new Date(event.starts_at);
-  localStart.setMinutes(localStart.getMinutes() - localStart.getTimezoneOffset());
   form.elements.slug.value = event.slug;
   form.dataset.galleryEventTitle = event.title || '';
   form.dataset.galleryPublished = String(event.status === 'published');
   form.elements.title.value = event.title || '';
-  form.elements.starts_at.value = localStart.toISOString().slice(0, 16);
+  form.elements.starts_at.value = dateTimeLocalValue(event.starts_at);
+  form.elements.ends_at.value = dateTimeLocalValue(event.ends_at);
+  form.elements.event_category.value = event.event_category || 'General';
+  form.elements.scheduled_at.value = dateTimeLocalValue(event.scheduled_at);
   form.elements.location.value = event.location || '';
   form.elements.time_label.value = event.time_label || '';
   form.elements.image_url.value = event.image_url || '';
@@ -2128,6 +2213,7 @@ function renderSiteFooterItems(items) {
 }
 
 async function loadDashboard() {
+  if (activeView === 'platform') return;
   const loading = document.getElementById('records-loading');
   const refresh = document.getElementById('refresh-button');
   const table = document.querySelector('.table-wrap');
@@ -2145,6 +2231,12 @@ async function loadDashboard() {
     if (needsEvents) {
       list('events', '/api/v1/admin/events', {
         period: activeView === 'events' ? document.getElementById('event-time-filter').value : undefined,
+        status_filter: activeView === 'events' && document.getElementById('event-status-filter').value !== 'pending'
+          ? document.getElementById('event-status-filter').value || undefined
+          : undefined,
+        approval_status: activeView === 'events' && document.getElementById('event-status-filter').value === 'pending'
+          ? 'pending'
+          : undefined,
         search: activeView === 'events' ? document.getElementById('event-search').value : undefined
       });
     }
@@ -2165,6 +2257,9 @@ async function loadDashboard() {
         search: document.getElementById('message-search').value
       });
       list('unreadMessages', '/api/v1/admin/messages', { status_filter: 'unread' });
+    }
+    if (activeView === 'tickets') {
+      list('tickets', '/api/v1/support/tickets', { status: document.getElementById('ticket-status-filter').value });
     }
     if (activeView === 'members') {
       request('memberYears', '/api/v1/admin/member-years');
@@ -2270,6 +2365,7 @@ async function loadDashboard() {
   }
   if (loaded.applications) applicationRecords = loaded.applications.data;
   if (loaded.messages) messageRecords = loaded.messages.data;
+  if (loaded.tickets) supportTicketRecords = loaded.tickets.data;
   if (loaded.unreadMessages) {
     const unreadCount = loaded.unreadMessages.pagination.total;
     const badge = document.getElementById('nav-message-count');
@@ -2338,6 +2434,8 @@ async function loadDashboard() {
   document.getElementById('system-health').classList.toggle('hidden', !isOverview);
   document.getElementById('report-tools').classList.toggle('hidden', !reportsVisible);
   document.getElementById('applications-tools').classList.toggle('hidden', activeView !== 'applications');
+  document.getElementById('tickets-tools').classList.toggle('hidden', activeView !== 'tickets');
+  document.getElementById('admin-ticket-detail').classList.toggle('hidden', activeView !== 'tickets' || !selectedSupportTicket);
   document.getElementById('audit-tools').classList.toggle('hidden', activeView !== 'audit');
   document.getElementById('member-tools').classList.toggle('hidden', activeView !== 'members');
   document.getElementById('user-tools').classList.toggle('hidden', activeView !== 'users');
@@ -2365,6 +2463,7 @@ async function loadDashboard() {
     document.getElementById('records-body').replaceChildren();
   }
   else if (activeView === 'messages') renderMessages();
+  else if (activeView === 'tickets') renderSupportTickets();
   else if (activeView === 'members') renderMembers();
   else if (activeView === 'users') renderUsers();
   else if (activeView === 'roles') renderRoles();
@@ -2413,8 +2512,8 @@ document.getElementById('login-form').addEventListener('submit', async event => 
       method: 'POST',
       body: JSON.stringify({ login_id: form.elements.login_id.value, password: form.elements.password.value })
     });
-    csrfToken = session.csrf_token;
     form.reset();
+    csrfToken = session.csrf_token;
     if (session.user.role === 'member') {
       window.location.assign('/member');
       return;
@@ -2519,7 +2618,9 @@ document.getElementById('session-security-open').addEventListener('click', async
   sessionSecurityDialog.showModal();
   await loadOwnSessions();
 });
-document.getElementById('close-session-security').addEventListener('click', () => sessionSecurityDialog.close());
+document.getElementById('close-session-security').addEventListener('click', () => {
+  sessionSecurityDialog.close();
+});
 document.getElementById('revoke-other-sessions').addEventListener('click', async event => {
   const button = event.currentTarget;
   button.disabled = true;
@@ -2552,10 +2653,40 @@ document.getElementById('session-records').addEventListener('click', async event
 
 document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => {
   activeView = button.dataset.view;
+  const isPlatformView = activeView === 'platform';
+  document.getElementById('platform-dashboard-root').classList.toggle('hidden', !isPlatformView);
+  document.body.classList.toggle('platform-mode', isPlatformView);
+  selectedSupportTicket = null;
+  document.getElementById('admin-ticket-detail').classList.add('hidden');
   document.querySelectorAll('[data-view]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
   ['user-form', 'member-form', 'event-form', 'gallery-form', 'announcement-form', 'site-content-form'].forEach(id => document.getElementById(id).classList.add('hidden'));
-  loadDashboard().catch(error => setMessage('dashboard-message', error.message));
+  if (!isPlatformView) loadDashboard().catch(error => setMessage('dashboard-message', error.message));
 }));
+
+window.addEventListener('ccrc:platform-exit', platformEvent => {
+  const requestedView = platformEvent instanceof CustomEvent ? platformEvent.detail?.view : undefined;
+  const requestedButton = requestedView
+    ? document.querySelector(`[data-view="${CSS.escape(requestedView)}"]:not([hidden])`)
+    : null;
+  const fallbackView = document.querySelector('[data-view="applications"]:not([hidden])')
+    || document.querySelector('[data-view="overview"]:not([hidden])');
+  (requestedButton || fallbackView)?.click();
+});
+
+window.addEventListener('error', event => {
+  const failedAsset = event.target;
+  const isPlatformAsset = failedAsset instanceof HTMLScriptElement
+    ? failedAsset.src.includes('/admin/admin-analytics.js')
+    : failedAsset instanceof HTMLLinkElement && failedAsset.href.includes('/admin/admin-analytics.css');
+  if (!isPlatformAsset) return;
+  document.getElementById('platform-dashboard-loading').hidden = true;
+  document.getElementById('platform-dashboard-error').hidden = false;
+}, true);
+
+document.getElementById('platform-dashboard-retry').addEventListener('click', () => window.location.reload());
+document.getElementById('platform-dashboard-return').addEventListener('click', () => {
+  window.dispatchEvent(new Event('ccrc:platform-exit'));
+});
 
 document.getElementById('member-year-filter').addEventListener('change', event => {
   selectedMemberYear = Number(event.currentTarget.value);
@@ -2658,8 +2789,8 @@ document.getElementById('import-member-year').addEventListener('click', async ()
   'audit-actor', 'audit-action', 'audit-entity'
 ].forEach(bindSearchFilter);
 [
-  'application-status-filter', 'event-time-filter', 'gallery-type-filter', 'gallery-status-filter',
-  'announcement-status-filter', 'message-status-filter', 'site-content-filter'
+  'application-status-filter', 'event-time-filter', 'event-status-filter', 'gallery-type-filter', 'gallery-status-filter',
+  'announcement-status-filter', 'message-status-filter', 'ticket-status-filter', 'site-content-filter'
 ].forEach(id => document.getElementById(id).addEventListener('change', reloadFilteredList));
 
 document.getElementById('filter-audit-button').addEventListener('click', reloadFilteredList);
@@ -2685,6 +2816,54 @@ document.getElementById('records-next').addEventListener('click', () => {
 
 document.getElementById('close-reply-dialog').addEventListener('click', () => {
   document.getElementById('reply-dialog').close();
+});
+
+document.getElementById('admin-ticket-close').addEventListener('click', () => {
+  selectedSupportTicket = null;
+  document.getElementById('admin-ticket-detail').classList.add('hidden');
+});
+
+document.getElementById('admin-ticket-update-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!selectedSupportTicket) return;
+  const form = event.currentTarget;
+  const button = form.querySelector('[type="submit"]');
+  const payload = { status: form.elements.status.value, priority: form.elements.priority.value };
+  if (form.elements.assigned_to.value) payload.assigned_to = Number(form.elements.assigned_to.value);
+  button.disabled = true;
+  setMessage('admin-ticket-update-message', 'Saving ticket updates…', false);
+  try {
+    await apiRequest(`/api/v1/support/tickets/${encodeURIComponent(selectedSupportTicket.reference_id)}`, {
+      method: 'PATCH', body: JSON.stringify(payload)
+    });
+    const referenceId = selectedSupportTicket.reference_id;
+    await loadDashboard();
+    await openSupportTicket(referenceId);
+    setMessage('admin-ticket-update-message', 'Ticket status, priority, and assignment were saved.', false);
+  } catch (error) {
+    setMessage('admin-ticket-update-message', error.message);
+  } finally { button.disabled = false; }
+});
+
+document.getElementById('admin-ticket-reply-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!selectedSupportTicket) return;
+  const form = event.currentTarget;
+  const button = form.querySelector('[type="submit"]');
+  const referenceId = selectedSupportTicket.reference_id;
+  button.disabled = true;
+  setMessage('admin-ticket-reply-message', 'Adding message…', false);
+  try {
+    await apiRequest(`/api/v1/support/tickets/${encodeURIComponent(referenceId)}/messages`, {
+      method: 'POST', body: JSON.stringify({ body: form.elements.body.value, internal: form.elements.internal.checked })
+    });
+    form.reset();
+    await openSupportTicket(referenceId);
+    setMessage('admin-ticket-reply-message', 'Message saved to the support conversation.', false);
+    await loadDashboard();
+  } catch (error) {
+    setMessage('admin-ticket-reply-message', error.message);
+  } finally { button.disabled = false; }
 });
 
 document.getElementById('reply-form').addEventListener('submit', async event => {
@@ -2807,6 +2986,7 @@ document.getElementById('user-form').addEventListener('submit', async event => {
       body: JSON.stringify({
         name: form.elements.name.value,
         login_id: form.elements.login_id.value,
+        email: form.elements.email.value.trim() || null,
         role: form.elements.role.value,
         permanent_password: form.elements.permanent_password.value
       })
@@ -2992,7 +3172,9 @@ document.getElementById('event-form').addEventListener('submit', async event => 
   const slug = form.elements.slug.value;
   const payload = Object.fromEntries(new FormData(form).entries());
   payload.starts_at = new Date(payload.starts_at).toISOString();
-  payload.ends_at = null;
+  payload.ends_at = payload.ends_at ? new Date(payload.ends_at).toISOString() : null;
+  payload.scheduled_at = payload.scheduled_at ? new Date(payload.scheduled_at).toISOString() : null;
+  payload.event_category = (payload.event_category || 'General').trim();
   payload.time_label = payload.time_label || null;
   payload.image_url = payload.image_url || null;
   payload.capacity = payload.capacity ? Number(payload.capacity) : null;

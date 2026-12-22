@@ -7,14 +7,19 @@ The OpenAPI document at `/openapi.json` and Swagger UI at `/docs` are available 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/v1/health` | API health check |
-| POST | `/api/v1/applications` | Store a membership application without email-code verification; returns an application reference |
+| POST | `/api/v1/applications` | Store a membership application after validating input and applying request limits; returns an application reference |
 | GET | `/api/v1/applications/{application_id}/status` | Return only the status for a reference token |
-| POST | `/api/v1/contact` | Validate and store a contact message; returns a `reference_id` |
+| POST | `/api/v1/contact` | Validate and store a contact message without an email-verification code; returns a `reference_id` |
+| POST | `/api/v1/support/tickets` | Create a support ticket (the member portal provides the authenticated workflow); if an email is supplied, requires a grant for that exact address |
+| GET | `/api/v1/support/tickets` | Authenticated members list their own tickets; staff with account-management permission can list all tickets, including owner contact metadata |
+| GET | `/api/v1/support/tickets/{reference_id}` | Read an owned ticket or a staff-managed ticket; internal notes are visible only to authorized staff |
+| POST | `/api/v1/support/tickets/{reference_id}/messages` | Add a reply to an owned ticket or a staff-managed ticket; staff-only internal notes require permission and CSRF |
+| PATCH | `/api/v1/support/tickets/{reference_id}` | Staff with account-management permission update ticket status, priority, or assignee; requires CSRF |
 | GET | `/api/v1/member-years` | List registered public committee years and the active default BS year |
 | GET | `/api/v1/members?bs_year=2082&search=&position=&offset=0&limit=50` | List active public profiles for the selected BS year; omitting `bs_year` uses the active year; private contact details are omitted unless explicitly authorized per profile |
 | GET | `/api/v1/members/{slug}` | Read one active public committee profile |
-| GET | `/api/v1/events?period=all&search=&offset=0&limit=25` | List approved, published events with no active registrations; `period` may be `all`, `upcoming`, or `past` |
-| GET | `/api/v1/events/{slug}` | Read an approved, published event with registration availability and remaining capacity; hidden once an active registration exists |
+| GET | `/api/v1/events?period=all&search=&offset=0&limit=25` | List approved events published now (including approved schedules whose publication time has arrived) with no active registrations; `period` may be `all`, `upcoming`, `ongoing`, or `past`; responses include the managed `event_category` |
+| GET | `/api/v1/events/{slug}` | Read an approved event whose publication schedule has arrived, including its category and lifecycle classification; includes registration availability and remaining capacity and is hidden once an active registration exists |
 | POST | `/api/v1/events/{slug}/register` | Register with `full_name`, `email`, `verification_token`, and optional `phone`; returns a public registration reference |
 | GET | `/api/v1/gallery?search=&category=&type=photo&offset=0&limit=30` | List published photo/video items with category and type filters; event detail pages request the exact saved event slug as the category |
 | GET | `/api/v1/gallery/categories` | List categories that have at least one published media item |
@@ -26,7 +31,9 @@ The OpenAPI document at `/openapi.json` and Swagger UI at `/docs` are available 
 | GET | `/api/v1/site-content?section=home&offset=0&limit=100` | Read published administrator-authored content blocks for a public page section |
 | GET | `/api/v1/site-settings` | Read allowlisted public identity/contact, brand, header/footer, and published homepage settings; never includes drafts |
 
-Application input uses `full_name`, `email`, optional `phone`, `academic_program`, `semester`, `interest`, `motivation`, and `experience`, plus required `privacy_agreement: true`; no email verification token is required. Application email addresses are syntax-validated and normalized, but mailbox ownership is not verified. Event registration requires a same-email `verification_token` and checks the email domain's routing. Public account registration is disabled; Member accounts are created by a Super Administrator. Contact input uses `full_name`, `email`, `subject`, and `message`.
+Application input uses `full_name` and `email`, optional `phone`, `academic_program`, `semester`, `interest`, `motivation`, and `experience`, plus required `privacy_agreement: true`; it does not require an email code. Contact input uses `full_name`, `email`, `subject`, and `message`; contact submissions retain rate limits, email validation, and anti-abuse challenge checks. Event registration, account and member-directory email changes, support-ticket emails, and public-contact settings continue to use email-code verification for supplied addresses. Those domain checks do not prove mailbox ownership. Public directory responses omit legacy/imported email values until ownership is verified. Legacy administrator account creation remains restricted to Super Administrators; the new member-only API registration workflow is documented below.
+
+Members can create and manage their own support conversations in the React member portal; staff with `accounts:manage` can filter the queue, update status/priority, assign an active staff account, and add public replies or internal notes in the admin dashboard. Ticket creation is limited to 10 requests per IP per hour, and an optional supplied email has a separate five-per-hour limit. Internal notes are filtered by the API for non-staff readers. File attachments, ticket-specific notification emails, and guest history/replies are not implemented; anonymous submissions through the public create endpoint cannot be listed or replied to afterward.
 
 ## Authentication routes
 
@@ -37,7 +44,7 @@ Application input uses `full_name`, `email`, optional `phone`, `academic_program
 | POST | `/api/v1/auth/email-otp/request` | Validate the address and request a six-digit email verification code; responses do not disclose whether an account already exists |
 | POST | `/api/v1/auth/email-otp/verify` | Verify a code and receive a short-lived, single-use `verification_token` |
 | POST | `/api/v1/auth/register` | Disabled; returns 403. Super Administrators create accounts through `/api/v1/admin/users` |
-| POST | `/api/v1/auth/login` | Verify a User ID and password; sets an HttpOnly session cookie and returns a CSRF token |
+| POST | `/api/v1/auth/login` | Verify a User ID and password; all administrator accounts receive a session after password verification, with no email/Gmail login requirement |
 | GET | `/api/v1/auth/me` | Return the authenticated user's ID, name, optional recovery email, User ID, and role |
 | GET | `/api/v1/auth/csrf` | Rotate and return the current session's CSRF token |
 | POST | `/api/v1/auth/logout` | Revoke the session; requires `X-CSRF-Token` |
@@ -48,15 +55,58 @@ Application input uses `full_name`, `email`, optional `phone`, `academic_program
 | POST | `/api/v1/auth/sessions/revoke-others` | Revoke every other session for the authenticated account; requires CSRF |
 | DELETE | `/api/v1/auth/sessions/{session_id}` | Revoke one session belonging to the authenticated account; revoking the current session signs it out; requires CSRF |
 | GET | `/api/v1/admin/users?search=&offset=0&limit=50` | Super Administrator only; list non-deleted account names, User IDs, optional recovery emails, roles, and activation state |
-| POST | `/api/v1/admin/users` | Super Administrator only; create an Admin, BOD Member, or Member with `name`, unique 1–40 character alphanumeric `login_id`, optional recovery `email`, `role`, and Super Administrator-selected `permanent_password`; passwords require 12+ characters with uppercase, lowercase, a number, and a symbol, are Argon2id-hashed, and are never returned; requires CSRF |
+| POST | `/api/v1/admin/users` | Super Administrator only; create an Admin, BOD Member, or Member with `name`, unique alphanumeric `login_id`, optional `email` plus matching `verification_token`, `role`, and `permanent_password`; supplied email must be ownership-verified; requires CSRF |
 | PUT | `/api/v1/admin/users/{user_id}` | Super Administrator only; update role/activation, revoke sessions and remove event assignments when access is withdrawn; requires CSRF |
 | PUT | `/api/v1/admin/users/{user_id}/password` | Super Administrator only; set another active or inactive account's strong permanent password directly, optionally revoke all target sessions, and audit actor/target/timestamp; requires CSRF |
 | DELETE | `/api/v1/admin/users/{user_id}` | Super Administrator only; permanently delete a managed Admin, BOD, Executive, or Member account (self-deletion is blocked), remove sessions/reset tokens and scoped assignments/tasks, preserve historical records where possible, and audit the actor/target/role; requires CSRF |
 | POST | `/api/v1/admin/users/{user_id}/send-password-link` | Disabled; returns 410 because Super Administrators set passwords directly in User management |
 
-The session cookie is named `ccrc_session`, has `HttpOnly`, `SameSite=Strict`, and an environment-dependent `Secure` attribute. It is a browser-session cookie with no `Max-Age` or `Expires`; server-side expiration is controlled by `SESSION_HOURS`. Every protected request loads the session and its current account from the database and requires that account to remain active and not soft-deleted. Permanent account deletion removes the user and all database sessions/reset tokens in one transaction; previously issued cookies fail because their server-side session rows no longer exist. Historical audit and workflow rows are retained with deleted-user references cleared where possible. The admin interface does not restore `/auth/me` on page load: it revokes any prior session before presenting the login form, and sends a best-effort keepalive logout when the page is closed or left. The explicit Logout control revokes the session immediately.
+The session cookie is named `ccrc_session`, has `HttpOnly`, `SameSite=Strict`, and an environment-dependent `Secure` attribute. It is a browser-session cookie with no `Max-Age` or `Expires`; server-side expiration is controlled by `SESSION_HOURS`. Administrator sessions are issued after ID/password verification. Existing historical email-OTP session columns are retained for migration/data compatibility but are not checked by current authentication. Every protected request reloads the session and active account from the database. Permanent account deletion removes the user, sessions, reset tokens, and scoped assignments transactionally. The admin interface revokes any prior session before presenting the login form and sends a best-effort keepalive logout when leaving; explicit Logout revokes immediately.
+
+Preserve `SECRET_KEY` across database restores. Historical MFA/email-OTP migration tables are retained and unused by administrator login. Email verification codes remain available for the existing public event-registration and optional email-ownership workflows; SMTP remains necessary for those messages and password-reset links.
 
 Reset links contain a random token whose HMAC hash alone is stored in the database. Links expire after 30 minutes and are single-use; successful reset revokes the user's existing sessions and outstanding reset tokens. Lower-role users cannot request or complete self-service password resets or self-change passwords; Super Administrators manage all other accounts directly, and may use their own reset token if needed. Account recovery email addresses are optional and do not need to be Gmail addresses. Newly provisioned accounts receive a Super Administrator-selected permanent password, which is never returned or audited in plaintext and is stored only as an Argon2id hash. Configure SMTP plus `PUBLIC_BASE_URL` (the site origin, using HTTPS in production) if Super Administrator reset links are needed.
+
+## Member feature APIs
+
+New self-service registration is deliberately separate from `/api/v1/auth/register`, which remains disabled to preserve the existing administrator-managed account workflow. `/api/v1/identity/register` can create only the existing low-privilege `member` role; it does not accept a role or staff permissions. It sends a one-use email link that expires after 24 hours. The link opens a confirmation page and requires an explicit POST to avoid mail-scanner link-prefetch consuming the token. Sign-in requires a verified email and returns a 15-minute HS256 bearer token plus a rotated 30-day HttpOnly, SameSite=Strict refresh cookie. Passwords use Argon2id, and refresh values are stored only as keyed hashes. The older `ccrc_session` session remains accepted on feature routes and continues to require `X-CSRF-Token` for unsafe requests.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/v1/identity/register` | Create a member account and send an email-verification link; JSON: `{ "name": "Member Name", "email": "member@example.org", "password": "LongStrongPassword!42" }` |
+| GET | `/api/v1/identity/verify-email?token=...` | Display a confirmation page without consuming the link (safe for email scanners) |
+| POST | `/api/v1/identity/verify-email/confirm` | Consume a link from the no-script HTML confirmation form |
+| POST | `/api/v1/identity/verify-email` | Consume a one-use link; JSON: `{ "token": "..." }` |
+| POST | `/api/v1/identity/verification/resend` | Resend without disclosing whether the email has an unverified member account; JSON: `{ "email": "member@example.org" }` |
+| POST | `/api/v1/identity/login` | Sign in a verified member; returns `{ "data": { "access_token": "...", "token_type": "bearer", "expires_in": 900 } }` and sets the refresh cookie |
+| POST | `/api/v1/identity/refresh` | Rotate the HttpOnly refresh cookie and issue a new access token; browser requests must include credentials |
+| POST | `/api/v1/identity/logout` | Revoke refresh session and clear its cookie; existing access token is revoked immediately |
+| GET | `/api/v1/identity/me` | Read current account; accepts bearer token or the existing CSRF-protected session |
+| POST | `/api/v1/short-urls` | Create a link with `{ "target_url": "https://example.org/path", "alias": "optional-name", "expires_at": null }`; alias and expiry are optional |
+| GET | `/s/{code}` | Public 307 redirect; records time and bounded referrer/user-agent values without storing visitor IPs |
+| GET | `/api/v1/short-urls/{code}/analytics` | Owner-only aggregate and most recent 100 click records |
+| POST | `/api/v1/chat/conversations` | Create a 1:1 or group room with `{ "participant_ids": [2, 3], "name": "Optional name" }`; caller is added automatically |
+| GET | `/api/v1/chat/conversations` | List only rooms the caller belongs to |
+| GET | `/api/v1/chat/conversations/{id}/messages?offset=0&limit=50` | Read history only for an authorized participant |
+| POST | `/api/v1/chat/conversations/{id}/messages` | REST message send with `{ "body": "Hello" }` |
+| POST | `/api/v1/chat/conversations/{id}/read` | Update the caller's read timestamp |
+| POST | `/api/v1/chat/socket-ticket` | Issue a 30-second single-use WebSocket ticket |
+| WebSocket | `/api/v1/chat/ws?ticket=...` | Authenticated JSON events: `join`, `message`, `read`, and `leave`; every room action rechecks membership |
+| POST | `/api/v1/files` | Authenticated multipart `file` upload; owner only, actual content signature checked, default 10 MiB cap |
+| GET | `/api/v1/files` | List only the caller's uploaded files |
+| GET | `/api/v1/files/{id}` | Preview/stream an owned file with `nosniff`, sandbox CSP, and private/no-store caching |
+| DELETE | `/api/v1/files/{id}` | Delete an owned file (or a file manageable by a role with `gallery:manage`) |
+| POST | `/api/v1/bookings/slots` | Create a future reservable slot; requires existing `events:manage` permission and CSRF for legacy sessions |
+| GET | `/api/v1/bookings/slots?starts_after=...&starts_before=...` | List open future slots with remaining capacity |
+| POST | `/api/v1/bookings` | Reserve `{ "slot_id": 12 }`; conditional atomic capacity update plus unique `(slot_id,user_id)` constraint prevent overbooking/repeat reservations |
+| GET | `/api/v1/bookings` | List the caller's booking history |
+| DELETE | `/api/v1/bookings/{id}` | Cancel the caller's confirmed booking and release capacity atomically |
+
+For WebSocket clients, first POST to `/api/v1/chat/socket-ticket` with the bearer token, then connect to the same origin using `ws://` locally or `wss://` in production and pass the returned one-use ticket. After connecting, send `{ "type": "join", "conversation_id": 12 }`, then `{ "type": "message", "conversation_id": 12, "body": "Hello" }`. The current presence broadcaster is process-local; deploy one API worker or add a shared pub/sub adapter before scaling chat across multiple application processes. This endpoint uses standard WebSockets, not the Socket.IO wire protocol.
+
+Booking slots are provisioned by staff with `events:manage`; reservation and cancellation update `reserved_count` conditionally in the same database transaction as the booking record. Capacity applies to a configured exact slot; create non-overlapping slots for a resource when overlapping reservations must be prohibited. File storage defaults to local disk; configure an S3-compatible endpoint to use object storage. Do not expose the bucket publicly: downloads remain authenticated and owner/permission checked. Current UI/routes have not been redesigned; these are backend APIs for future frontend consumers.
+
+`FILE_STORAGE_BACKEND` accepts `local` or `s3`; `FILE_UPLOAD_MAX_BYTES` defaults to 10485760. S3 mode requires `S3_BUCKET` and supports optional `S3_REGION`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY`; ambient IAM credentials are also supported. Use `PUBLIC_BASE_URL` and working SMTP configuration for verification links. Run Alembic migration `0030_member_feature_apis` before serving these endpoints. Local files reside under `<MEDIA_DIRECTORY>/user-files`; include this directory in media backups. `python-multipart` and `boto3` are installed from the pinned backend requirements/lock.
 
 ## Role and permission matrix
 
@@ -70,7 +120,7 @@ Authorization is enforced by the backend using the seeded `roles`, `permissions`
 | Executive Member | Only assigned events, registered attendee names/emails and registration status, and tasks for assigned events; no global directory, settings, or unrelated attendee phone data |
 | Member | Public content, own private profile, sign-in, and public event registration; no administration panel |
 
-Admin, BOD Member, and Member accounts can be created only by a Super Administrator. Public self-registration is disabled. Legacy `editor` and `viewer` accounts retain only their previous operational/read access and receive no BOD or Executive permissions.
+Admin, BOD Member, and staff accounts can be created only by a Super Administrator. Ordinary members may also use the verified, member-only `/api/v1/identity/register` flow described above. Legacy `editor` and `viewer` accounts retain only their previous operational/read access and receive no BOD or Executive permissions.
 
 ## Protected administration routes
 
@@ -85,7 +135,7 @@ Admin, BOD Member, and Member accounts can be created only by a Super Administra
 | POST | `/api/v1/admin/messages/{reference_id}/replies` | Send a reply to the message sender and persist the conversation; requires CSRF and successful SMTP delivery |
 | DELETE | `/api/v1/admin/messages/{reference_id}` | `contacts:manage`; permanently delete the message and its reply thread, with an audit record; requires CSRF |
 | GET | `/api/v1/admin/settings` | Super Administrator or `site_content:manage`; returns allowlisted editable public site settings |
-| PUT | `/api/v1/admin/settings` | Super Administrator or `site_content:manage`; update allowlisted public settings only; requires CSRF |
+| PUT | `/api/v1/admin/settings` | Super Administrator or `site_content:manage`; update allowlisted public settings only; changing `contact_email` requires a matching `contact_email_verification_token`; requires CSRF |
 | DELETE | `/api/v1/admin/settings/{key}` | `settings:manage` or `site_content:manage`; delete only an existing, non-sensitive allowlisted public override, reverting it to its built-in default; protected/unknown keys return 409 and absent overrides return 404; requires CSRF; deletion is audited |
 | GET | `/api/v1/admin/public-homepage` | `site_content:manage`; read the current private draft and published homepage, falling back to safe defaults |
 | PUT | `/api/v1/admin/public-homepage/draft` | `site_content:manage`; validate and save one or more distinct supported homepage sections; omitted sections are removed from the draft and public homepage on publish; requires CSRF |
@@ -102,14 +152,14 @@ Admin, BOD Member, and Member accounts can be created only by a Super Administra
 | GET | `/api/v1/admin/member-years/{bs_year}/export.csv` | `members:manage`; export only that year's non-deleted member records as a private/no-store CSV |
 | POST | `/api/v1/admin/member-years/{bs_year}/import` | `members:manage`; import UTF-8 CSV into the specified year only, max 1 MB/500 rows; requires `full_name` and `position`, rejects duplicates, and commits the entire file atomically; requires CSRF |
 | GET | `/api/v1/admin/members?bs_year=2082&search=&position=&offset=0&limit=50` | `members:read` or `members:manage`; omitting `bs_year` selects the active year; private contact fields are omitted for read-only access |
-| POST | `/api/v1/admin/members` | `members:manage`; `bs_year` must already exist; omitting it uses the public active year; requires CSRF |
+| POST | `/api/v1/admin/members` | `members:manage`; `bs_year` must already exist; a supplied email requires a matching ownership grant; omitting year uses the public active year; requires CSRF |
 | POST | `/api/v1/admin/members/{slug}/clone?target_year=2083` | `members:manage`; copy an existing profile into another registered year without changing the source; rejects duplicate target-year profiles; requires CSRF |
-| PUT | `/api/v1/admin/members/{slug}` | `members:manage`; may move the record to another registered BS year; rejects a same-name destination profile with 409 and leaves the source unchanged; requires CSRF |
+| PUT | `/api/v1/admin/members/{slug}` | `members:manage`; a changed email requires a matching ownership grant; may move the record to another registered BS year; rejects a same-name destination profile with 409 and leaves the source unchanged; requires CSRF |
 | DELETE | `/api/v1/admin/members/{slug}` | `members:manage`; requires CSRF; soft-deletes the profile from public/admin lists |
-| GET | `/api/v1/admin/events?status_filter=draft&period=upcoming&search=&offset=0&limit=50` | Super Administrator and Administrator global operations; BOD approved/pending read; Executive assigned events only; supports server-side period/search filters; legacy Editor/Viewer retain limited access |
+| GET | `/api/v1/admin/events?status_filter=scheduled&approval_status=pending&period=ongoing&search=&offset=0&limit=50` | Super Administrator and Administrator global operations; BOD approved/pending read; Executive assigned events only; filters status, approval, upcoming/ongoing/past period, and search server-side |
 | GET | `/api/v1/admin/events/{slug}` | Read event details according to global, BOD, or assigned-Executive scope |
-| POST | `/api/v1/admin/events` | Super administrator, administrator, or editor; requires CSRF |
-| PUT | `/api/v1/admin/events/{slug}` | Super administrator, administrator, or editor; requires CSRF |
+| POST | `/api/v1/admin/events` | Super administrator, administrator, or editor; supports event category, start/end dates, draft/publish/archive status, optional `scheduled_at`, and existing gallery media; publication subject to assigned approval rules; requires CSRF |
+| PUT | `/api/v1/admin/events/{slug}` | Super administrator, administrator, or editor; update event details and schedule; requesting publication creates a new approval decision; requires CSRF |
 | DELETE | `/api/v1/admin/events/{slug}` | Super administrator or administrator; requires CSRF; soft-deletes the event while retaining registration history |
 | POST | `/api/v1/admin/events/{slug}/approval` | Super Administrator or BOD; approve/reject pending event publication; requires CSRF |
 | GET | `/api/v1/admin/events/{slug}/assignments` | Super Administrator and Administrator read assigned Executive accounts |
@@ -170,7 +220,9 @@ When an application moves to `approved`, `rejected`, or `information_requested`,
 
 ## Rate limits and email
 
-Membership/contact submissions are limited to 8 per IP per hour. OTP requests are limited by IP and email with a 60-second resend cooldown; verification attempts are limited by IP and email, and each code allows five incorrect attempts. Codes expire after five minutes. A successful verification returns a hashed-at-rest grant that expires after ten minutes and can be consumed only once for event registration using the same normalized email; membership applications do not use OTP grants and public account registration is disabled. Login and password-reset responses remain generic to avoid account enumeration. Application status lookups, login, and reset requests/completions have separate limits. Gallery and homepage media uploads are capped at 20 MiB per image, 250 MiB per video, and a configurable 10 GiB aggregate by default; upload-rate and per-gallery item-count limits are not configured. When Redis is configured, applicable limits are atomic/shared across API workers; production requires Redis and fails closed if it is unavailable. Development without Redis uses process-local in-memory limits, which reset on process restart and are not shared across workers. SMTP is required for event-verification emails and optional Super Administrator recovery; passwords are selected at account creation or changed directly by a Super Administrator and are never emailed.
+Password login is rate-limited separately. Administrator sign-in does not send or verify email codes. The current application does not implement staff TOTP enrollment or recovery-code flows; historical MFA and administrator email-OTP tables remain unused. When Redis is configured, rate limits are shared across API workers; local development without Redis uses process-local limits.
+
+Other limits include eight membership/contact submissions per IP per hour, five email-code sends per address per hour, up to 10 support-ticket creations per IP per hour plus five per supplied email, five failed OTP entries, five-minute code expiry, and one-use ten-minute ownership grants; separate application-status and password-reset limits; and 20 MiB image, 250 MiB video, and configurable aggregate media-storage limits. Redis-backed limits are shared across API workers and production fails closed if Redis is unavailable; local in-memory limits reset on process restart. SMTP is required for public email verification and password-reset links, not administrator login. Passwords and OTP codes are never emailed in plaintext logs or API responses.
 
 ## Gallery upload and infrastructure limits
 

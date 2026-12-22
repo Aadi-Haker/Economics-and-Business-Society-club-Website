@@ -1,0 +1,100 @@
+services:
+  - type: web
+    name: ccrc-ebs
+    runtime: docker
+    region: oregon
+    plan: 0.5c-512mb
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health/ready
+    maxShutdownDelaySeconds: 35
+    disk:
+      name: ccrc-ebs-media
+      mountPath: /var/lib/ccrc-media
+      sizeGB: 10
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: SESSION_HOURS
+        value: "8"
+      - key: ALLOWED_HOSTS
+        value: ccrc-ebs.onrender.com
+      - key: PUBLIC_BASE_URL
+        value: https://ccrc-ebs.onrender.com
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
+      - key: MIGRATION_DATABASE_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: ccrc-ebs-cache
+          property: connectionString
+      - key: MEDIA_DIRECTORY
+        value: /var/lib/ccrc-media
+      - key: MEDIA_MAX_STORAGE_BYTES
+        value: "10737418240"
+      - key: FILE_STORAGE_BACKEND
+        value: local
+      - key: FILE_UPLOAD_MAX_BYTES
+        value: "10485760"
+      - key: ADMIN_EMAIL
+        value: SP3310942@gmail.com
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_EMAIL
+        sync: false
+
+  - type: worker
+    name: ccrc-ebs-worker
+    runtime: docker
+    region: oregon
+    plan: 0.5c-512mb
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    dockerCommand: python -m backend.app.worker
+    maxShutdownDelaySeconds: 35
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: ccrc-ebs-cache
+          property: connectionString
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_EMAIL
+        sync: false
+
+  - type: keyvalue
+    name: ccrc-ebs-cache
+    region: oregon
+    plan: 256mb
+    maxmemoryPolicy: noeviction
+
+databases:
+  - name: ccrc-ebs-postgres
+    databaseName: ccrc_ebs
+    user: ccrc_ebs
+    region: oregon
+    plan: 0.5c-1g
+    diskSizeGB: 5

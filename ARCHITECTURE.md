@@ -6,7 +6,7 @@ The React/TypeScript single-page application is built by Vite into `frontend/dis
 
 FastAPI validates request data with Pydantic and persists records with SQLAlchemy. Alembic owns schema changes. SQLite is supported for local development/tests; PostgreSQL is the intended deployment database. Optional SMTP runs after successful storage, and delivery attempts are recorded without exposing secrets. Redis is used for atomic shared rate limits when `REDIS_URL` is configured; local development can use the in-process limiter.
 
-Admin routes require server-side sessions, role checks, and CSRF tokens for mutations. Users can inspect and revoke only their own active sessions; session identifiers, creation/expiry metadata, and current-session status are returned without token material, and revocations are audited. Public status references are random tokens and return limited data. Gallery uploads are decoded and re-encoded before storage.
+Staff routes require password authentication, server-side sessions, role checks, and CSRF tokens for mutations. Administrator login uses the alphanumeric User ID and password without an email challenge. Historical OTP tables and session columns remain for migration compatibility and are unused by current login. Users can inspect and revoke their own sessions through Sessions & security. Gallery uploads are decoded and re-encoded before storage.
 
 ## Main components
 
@@ -23,7 +23,7 @@ Admin routes require server-side sessions, role checks, and CSRF tokens for muta
 
 ## Data and authorization
 
-The schema includes users, sessions, roles, permissions, role assignments, members, applications/history, events/registrations, gallery/categories, announcements, messages, notifications, activity logs, settings, and password reset tokens. Static server-side role allow-lists currently enforce runtime authorization; the role/permission tables are seeded but are not an editable dynamic authorization system.
+The schema includes users and verified-email timestamps, sessions with a legacy administrator-email-OTP compatibility field, email-verification grants, preserved historical OTP/MFA tables, roles, permissions, members with ownership status, applications/history, categorized and schedulable events/registrations, gallery/categories, announcements, support tickets, messages, notifications, activity logs, settings, and password reset tokens. Authorization reads the seeded role/permission tables and applies backend permission checks.
 
 ## Runtime controls and capacity boundaries
 
@@ -33,4 +33,4 @@ Nginx keeps upstream connections alive and bounds connect/read/send timeouts, bu
 
 ## Remaining scope
 
-External object storage, admin MFA, configurable permission editing, complete audit-log UI, background job processing, attendance, support tickets, HTTPS termination/certificate automation, and production infrastructure review remain unfinished. SMTP needs credentials, and Docker/PostgreSQL/Redis production behavior must be verified in a deployment environment. The available controls and local smoke test do not establish support for 100,000–200,000 concurrent users; that requires the staged capacity and failover tests described in `SCALABILITY.md`.
+External object storage, attendance workflows, a full user-facing support-ticket center, HTTPS certificate automation, and production infrastructure review remain unfinished. The support-ticket API is implemented. SMTP needs credentials, and Docker/PostgreSQL/Redis production behavior must be verified in a deployment environment. The available controls and local smoke test do not establish support for 100,000–200,000 concurrent users; that requires the staged capacity and failover tests described in `SCALABILITY.md`.

@@ -6,22 +6,29 @@ SQLAlchemy models are defined in `backend/app/models.py`; Alembic revisions are 
 
 | Table | Purpose |
 | --- | --- |
-| `users` | Display name, optional unique recovery email, unique alphanumeric User ID, Argon2id password hash, legacy role-name mirror plus required role foreign key, activation state, legacy password-update flag, soft-deletion timestamp, and creation time. User IDs are the sign-in identifier; recovery email is optional. Privileged-account deletion removes the user row; nullable historical references and audit metadata preserve attribution. Password hashes are never returned. |
+| `users` | Display name, optional unique recovery email, email ownership verification timestamp, unique alphanumeric User ID, Argon2id password hash, role foreign key, activation and soft-deletion state, and creation time. User IDs are the sign-in identifier; recovery email is optional. Existing emails are not marked verified by migration. |
 | `roles` | Seeded system roles: super administrator, administrator, BOD member, Executive member, Member, plus legacy editor/viewer roles. Unknown legacy roles are retained without grants. |
 | `permissions` | Named administrative capabilities such as application review, reports, and account management. |
 | `role_permissions` | Unique many-to-many mapping from roles to capabilities; built-in grants are seeded and Super Administrators can manage safe custom-role grants at runtime. |
 | `rbac_0008_created_objects` | Internal migration ownership records so downgrade removes only objects created by revision 0008; contains schema identifiers, not user data. |
-| `admin_sessions` | HMAC-hashed session token and CSRF token, account foreign key, creation time, and expiry. Users can list and revoke their own sessions; token hashes are never returned by the API. |
+| `admin_sessions` | HMAC-hashed session and CSRF tokens, account foreign key, creation/expiry, and a legacy `email_otp_verified` compatibility flag (false by default); current staff authentication does not inspect this flag. |
+| `email_verifications` | Normalized email, Argon2-hashed six-digit OTP, attempts/expiry, and HMAC-hashed, single-use verification grant. |
+| `admin_email_otp_challenges` | Historical administrator sign-in challenge records retained for migration/data compatibility; current login does not read or write this table. Plaintext OTPs are not stored. |
+| `admin_mfa_credentials` | Legacy unused table retained by migration history; no active login or administration flow reads or writes MFA credentials. |
+| `mfa_login_challenges` | Legacy unused table retained by migration history; MFA challenge endpoints have been removed. |
+| `mfa_recovery_codes` | Legacy unused table retained by migration history; MFA recovery-code endpoints have been removed. |
 | `password_reset_tokens` | HMAC-hashed one-time reset/setup token with expiry and used timestamp. |
 | `membership_applications` | Applicant details, unique public reference, status, internal note, and timestamps. |
 | `application_status_history` | Old/new status, optional note and acting user, and timestamp. |
 | `contact_messages` | Sender details, message body, unique public reference, status, and timestamps. |
 | `contact_replies` | Outbound response text, contact-message foreign key, administrator actor, and creation time. Replies are persisted only after successful mail delivery. |
+| `support_tickets` | Ticket reference, optional authenticated owner, verified owner email where supplied, category, priority, status, and assignment metadata. |
+| `support_ticket_messages` | Ticket conversation rows with author, body, internal-note flag, and timestamp; internal messages are filtered from non-staff responses. |
 | `notifications` | Email recipient, notification type/reference, delivery result, safe error summary, and send timestamp. Email failure does not roll back a submission. |
 | `activity_logs` | Administrative action, entity category/reference, optional actor, safe structured metadata including actor identity and target user ID snapshots, and timestamp. Passwords and reset tokens are excluded. |
-| `members` | Year-specific committee profile with required `bs_year`, globally unique slug, photo path, private contact fields, opt-in public-contact flag, sort order, and soft deletion; year/position edits do not mutate sibling-year profiles. |
+| `members` | Year-specific committee profile with required `bs_year`, globally unique slug, photo path, private contact fields, email verification timestamp, opt-in public-contact flag, sort order, and soft deletion; old/imported email values remain unverified and are omitted from public output. |
 | `member_years` | Registered BS committee/tenure years, creation time, and the single public active-year flag; a partial unique index prevents more than one active year. Existing member rows are assigned to BS 2082 by migration 0016; migration 0017 makes BS 2083 active while preserving the 2082 archive. |
-| `events` | Event details, start/end, capacity, registration state, publication/approval state, and soft deletion. Public publication requires approval. |
+| `events` | Event details, start/end, category (`event_category`), optional scheduled-publication time (`scheduled_at`), capacity, registration state, publication/approval state, and soft deletion. Scheduled events remain private until approved and their publication time arrives. |
 | `event_registrations` | Attendee details, unique public reference, event foreign key, and unique event/email constraint. |
 | `event_assignments` | Unique Executive-user/event assignment, assigning administrator, and creation time. |
 | `event_tasks` | Task status, due date, and event/assignee; composite foreign key requires an active event assignment and cascades on assignment removal. |
@@ -34,7 +41,7 @@ SQLAlchemy models are defined in `backend/app/models.py`; Alembic revisions are 
 | `site_content` | Public page section, title/body/image, order, publication state, and soft deletion. |
 | `system_settings` | Keyed configuration values with sensitivity flag, updater, and timestamps. Secrets should remain in environment configuration rather than this table. |
 
-IDs are internal. Public APIs use content slugs or random submission references. Public committee contact fields are omitted unless a profile has explicitly enabled contact display.
+IDs are internal. Public APIs use content slugs or random submission references. Public committee contact fields are omitted unless a profile has enabled contact display; public email additionally requires a successful ownership check.
 
 ## Migration workflow
 
@@ -43,6 +50,8 @@ From the repository root, set `DATABASE_URL`, then run:
 ```powershell
 .\.venv312\Scripts\python.exe -m alembic -c backend\alembic.ini upgrade head
 ```
+
+Migrations `0025_administrator_mfa`, `0027_admin_email_otp`, `0028_admin_session_email_otp`, `0029_member_email_verification`, and `0031_event_categories_and_scheduling` are additive. Existing users, members, sessions, and events are preserved. Historical MFA/email-OTP data remains in the schema but is unused by current administrator login. Migration `0031` adds category and schedule columns with a `General` default; it does not drop tables, columns, or event records. Downgrades deliberately preserve existing security and scheduling data; roll code forward rather than deleting it.
 
 The migration environment inserts the backend directory into Python's import path so the command works from the project root on Windows and Linux. The current head is `0021_login_ids`. Revision 0018 retains the revision identifier already recorded by existing account/password databases; revision 0019 restores the current app's `must_change_password` column when it is missing, preserving existing account rows. Revision 0020 clears legacy forced-password-change flags for non-member accounts while retaining the member-specific flag. Revision 0021 ensures the optional `login_id` column and its unique index exist without removing existing IDs. Revisions 0002 and 0003 seed existing committee, events, and media only when the corresponding content table is empty. Revision 0005 adds site content and member/event soft deletion. Revision 0006 adds the initial RBAC catalog, notifications, and settings; revision 0007 adds contact-reply history; revision 0008 adds normalized role links, fine-grained grants, private profiles, event assignments/tasks, and approval history; revision 0009 adds a legacy user soft-deletion timestamp; revision 0010 adds safe structured audit metadata; revision 0011 adds email verification; revision 0012 removes placeholder events; revisions 0013 and 0014 update and restore the Executive Director portrait path; revision 0015 adds the Super Administrator-only custom-role management permission; revision 0016 registers BS member years, assigns existing members to 2082, and adds year indexes; revision 0017 activates BS 2083 without changing historical member assignments. Existing published events and announcements are backfilled as approved; legacy role users are linked without gaining BOD/Executive grants. Custom role definitions and grants use the existing `roles` and `role_permissions` tables. The migration regression tests include year-history, year-scoped CSV operations, and fresh SQLite migration. PostgreSQL execution still needs validation in a containerized or deployed environment.
 

@@ -14,6 +14,8 @@ docker compose cp api:/tmp/ccrc-media.tar.gz .\backups\ccrc-media.tar.gz
 
 Protect the backup as sensitive personal data, encrypt it at rest and in transit, restrict access, and apply an approved retention schedule. Do not commit the backup to source control.
 
+Keep `SECRET_KEY` in a separately protected secrets-manager backup; do not put the plaintext key inside the database/media archive. Restore the exact same value with the database because it validates sessions, reset tokens, and other keyed hashes. Test secret recovery alongside database/media restore.
+
 ## Restore
 
 Restoring replaces existing database content. Confirm the target and obtain approval before proceeding. Keep a separate backup of the current target first.
@@ -25,4 +27,4 @@ docker compose cp .\backups\ccrc-media.tar.gz api:/tmp/ccrc-media.tar.gz
 docker compose exec -T api tar -C /var/lib -xzf /tmp/ccrc-media.tar.gz
 ```
 
-After restoration, check service health, schema revision, application/contact counts, and a sample administrator login in a restricted environment. The project does not automate backups or test restores; configure and verify a scheduled process before deployment.
+After restoration, check service health, schema revision, application/contact counts, password-based staff login, and existing event/member records in a restricted environment. Historical email-OTP and MFA migrations/tables are preserved for compatibility but are unused by administrator login. The project does not automate backups or test restores; configure and verify a scheduled process before deployment.

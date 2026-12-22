@@ -56,7 +56,7 @@ Create the first super-administrator after migrations, in a third terminal from 
 
 The setup command prompts for an email and a hidden password. There is no default administrator account.
 
-SQLite is the local fallback. Local gallery uploads stream to a persistent directory outside the source tree; set `MEDIA_DIRECTORY` to select another persistent, non-executable location. No application-level media byte-size or item-count limit is configured, but available storage, filesystem, network, and any external proxy limits still apply. Local rate limits use in-memory storage when Redis is not configured; configure `REDIS_URL` to exercise shared limits.
+SQLite is the local fallback. Local gallery uploads stream to a persistent directory outside the source tree; set `MEDIA_DIRECTORY` to select another persistent, non-executable location. Images are limited to 20 MiB, videos to 250 MiB, and combined media to the configurable 10 GiB aggregate ceiling by default; upload-rate and per-gallery item-count limits are not configured. Available storage, filesystem, network, and external proxy limits still apply. Local rate limits use in-memory storage when Redis is not configured; configure `REDIS_URL` to exercise shared limits.
 
 ## Docker Compose
 
@@ -76,6 +76,6 @@ PostgreSQL and uploaded media use named volumes. Redis stores ephemeral rate-lim
 
 ## Production configuration
 
-Production requires PostgreSQL, Redis, a unique `SECRET_KEY` with at least 32 characters, `COOKIE_SECURE=true`, explicit `ALLOWED_HOSTS`, and an HTTPS `PUBLIC_BASE_URL` whose hostname is allowed. Configure SMTP to enable confirmation, alert, invitation, and recovery email. Keep SMTP records and exports private. See [DEPLOYMENT.md](DEPLOYMENT.md) and [SECURITY.md](SECURITY.md) before deployment.
+Production requires PostgreSQL, Redis, a unique `SECRET_KEY` (at least 32 characters), `COOKIE_SECURE=true`, explicit `ALLOWED_HOSTS`, and an HTTPS `PUBLIC_BASE_URL` whose hostname is allowed. Configure SMTP for verification links/codes, notifications, and designated-administrator login. Keep SMTP records and exports private. Back up `SECRET_KEY` separately from the database and keep it stable across database restores. See [DEPLOYMENT.md](DEPLOYMENT.md) and [SECURITY.md](SECURITY.md) before deployment.
 
 The supplied Nginx service listens on HTTP inside the Compose network and is bound to loopback by default. Place it behind a trusted TLS-terminating proxy for public use; configure forwarded headers only for trusted proxy addresses. Cloud object storage is not currently wired in; uploaded media uses persistent local/container-volume storage.

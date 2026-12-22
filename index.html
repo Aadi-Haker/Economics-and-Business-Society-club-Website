@@ -10,10 +10,10 @@
   <meta property="og:type" content="website" />
   <link rel="icon" href="/assets/CCRCLogo.webp" type="image/webp" />
   <title>Economics And Business Society | Official Website</title>
-  <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/tailwind.generated.css" />
   <link rel="stylesheet" href="css/style.css" />
   <style>
     :root {
@@ -298,7 +298,7 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div class="flex items-center justify-between h-[4.5rem]">
         <!-- Club Logo Slot (Replace src with your actual Facebook/Instagram club logo) -->
-        <a href="#home" onclick="navigateTo('home'); return false;" class="flex items-center gap-3 group">
+        <a href="#home" data-page="home" class="flex items-center gap-3 group">
           <img id="site-logo-image" src="assets/logo.jpeg" alt="CCRC Economics and Business Society" class="w-14 h-11 rounded-full object-contain bg-white shadow-md group-hover:scale-105 transition" />
           <div>
             <span class="brand-name text-xs font-bold tracking-wider uppercase" data-site-setting="site_name">Economics And Business Society</span>
@@ -306,13 +306,13 @@
         </a>
 
         <nav id="desktop-site-navigation" class="hidden lg:flex items-center space-x-4 text-sm font-medium" aria-label="Main navigation">
-          <a href="#home" data-page="home" onclick="navigateTo('home'); return false;" class="nav-link active hover:text-amber-400 transition">Home</a>
-          <a href="#about" data-page="about" onclick="navigateTo('about'); return false;" class="nav-link hover:text-amber-400 transition">About</a>
-          <a href="#events" data-page="events" onclick="navigateTo('events'); return false;" class="nav-link hover:text-amber-400 transition">Events</a>
-          <a href="#members" data-page="members" onclick="navigateTo('members'); return false;" class="nav-link hover:text-amber-400 transition">Members</a>
-          <a href="#gallery" data-page="gallery" onclick="navigateTo('gallery'); return false;" class="nav-link hover:text-amber-400 transition">Gallery</a>
-          <a href="#home-contact" data-page="home-contact" onclick="navigateTo('home-contact'); return false;" class="nav-link hover:text-amber-400 transition">Contact</a>
-          <a href="#join" data-page="join" onclick="navigateTo('join'); return false;" class="nav-join px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold shadow-md transition">
+          <a href="#home" data-page="home" class="nav-link active hover:text-amber-400 transition">Home</a>
+          <a href="#about" data-page="about" class="nav-link hover:text-amber-400 transition">About</a>
+          <a href="#events" data-page="events" class="nav-link hover:text-amber-400 transition">Events</a>
+          <a href="#members" data-page="members" class="nav-link hover:text-amber-400 transition">Members</a>
+          <a href="#gallery" data-page="gallery" class="nav-link hover:text-amber-400 transition">Gallery</a>
+          <a href="#home-contact" data-page="home-contact" class="nav-link hover:text-amber-400 transition">Contact</a>
+          <a href="#join" data-page="join" class="nav-join px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold shadow-md transition">
             Join Us
           </a>
         </nav>
@@ -326,13 +326,13 @@
     </div>
 
     <div id="mobile-menu" class="hidden lg:hidden bg-slate-900 border-t border-slate-800 px-4 pt-3 pb-5 space-y-2" aria-label="Mobile navigation">
-      <a href="#home" onclick="navigateTo('home'); return false;" class="block py-2 text-slate-200 hover:text-amber-400 font-medium">Home</a>
-      <a href="#about" onclick="navigateTo('about'); return false;" class="block py-2 text-slate-200 hover:text-amber-400 font-medium">About</a>
-      <a href="#events" onclick="navigateTo('events'); return false;" class="block py-2 text-slate-200 hover:text-amber-400 font-medium">Events</a>
-      <a href="#members" onclick="navigateTo('members'); return false;" class="block py-2 text-slate-200 hover:text-amber-400 font-medium">Members</a>
-      <a href="#gallery" onclick="navigateTo('gallery'); return false;" class="block py-2 text-slate-200 hover:text-amber-400 font-medium">Gallery</a>
-      <a href="#home-contact" onclick="navigateTo('home-contact'); return false;" class="block py-2 text-slate-200 hover:text-amber-400 font-medium">Contact</a>
-      <a href="#join" onclick="navigateTo('join'); return false;" class="nav-join block mt-3 text-center py-2.5 rounded-full bg-amber-500 text-slate-950 font-bold">Join Us</a>
+      <a href="#home" data-page="home" class="block py-2 text-slate-200 hover:text-amber-400 font-medium">Home</a>
+      <a href="#about" data-page="about" class="block py-2 text-slate-200 hover:text-amber-400 font-medium">About</a>
+      <a href="#events" data-page="events" class="block py-2 text-slate-200 hover:text-amber-400 font-medium">Events</a>
+      <a href="#members" data-page="members" class="block py-2 text-slate-200 hover:text-amber-400 font-medium">Members</a>
+      <a href="#gallery" data-page="gallery" class="block py-2 text-slate-200 hover:text-amber-400 font-medium">Gallery</a>
+      <a href="#home-contact" data-page="home-contact" class="block py-2 text-slate-200 hover:text-amber-400 font-medium">Contact</a>
+      <a href="#join" data-page="join" class="nav-join block mt-3 text-center py-2.5 rounded-full bg-amber-500 text-slate-950 font-bold">Join Us</a>
     </div>
   </header>
 
@@ -354,10 +354,10 @@
             Learn practical skills, share ideas and build confidence alongside your peers. Join a friendly community of students learning, debating and growing together.
           </p>
           <div class="flex flex-wrap gap-4">
-            <button data-home-cta="primary" onclick="navigateTo('join')" class="hero-cta-primary px-8 py-4 rounded-full text-base shadow-xl transition transform hover:-translate-y-0.5">
+            <button data-home-cta="primary" data-navigate-page="join" class="hero-cta-primary px-8 py-4 rounded-full text-base shadow-xl transition transform hover:-translate-y-0.5">
               Join Our Club Today
             </button>
-            <button data-home-cta="secondary" onclick="navigateTo('events')" class="hero-cta-secondary px-8 py-4 rounded-full font-semibold text-base backdrop-blur-sm">
+            <button data-home-cta="secondary" data-navigate-page="events" class="hero-cta-secondary px-8 py-4 rounded-full font-semibold text-base backdrop-blur-sm">
               Explore Upcoming Events
             </button>
           </div>
@@ -408,7 +408,7 @@
               <span class="text-blue-800 font-bold text-sm uppercase tracking-wider" data-home-field="eyebrow">Club Calendar</span>
               <h2 class="text-3xl font-extrabold text-slate-900 mt-1" data-home-field="title">Upcoming Events</h2>
             </div>
-            <button data-home-cta="primary" onclick="navigateTo('events')" class="mt-4 sm:mt-0 text-blue-800 font-bold hover:underline">
+            <button data-home-cta="primary" data-navigate-page="events" class="mt-4 sm:mt-0 text-blue-800 font-bold hover:underline">
               View All Events →
             </button>
           </div>
@@ -423,7 +423,7 @@
               <span class="text-blue-800 font-bold text-sm uppercase tracking-wider" data-home-field="eyebrow">Society updates</span>
               <h2 class="text-3xl font-extrabold text-slate-900 mt-1" data-home-field="title">Latest Announcements</h2>
             </div>
-            <button type="button" data-home-cta="primary" onclick="navigateTo('news')" class="text-blue-800 font-bold hover:underline">View all updates →</button>
+            <button type="button" data-home-cta="primary" data-navigate-page="news" class="text-blue-800 font-bold hover:underline">View all updates →</button>
           </div>
           <div id="announcements-grid" class="grid grid-cols-1 md:grid-cols-3 gap-6" aria-live="polite"></div>
         </div>
@@ -458,7 +458,7 @@
             <p class="text-slate-600 text-sm" data-home-field="body">Dedicated leaders guiding our club's vision, projects, and community partnerships. Click a portrait to see their role details.</p>
           </div>
           <div id="home-members-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6"></div>
-          <div class="mt-8 text-center"><button type="button" data-home-cta="primary" onclick="navigateTo('members')" class="text-blue-800 font-bold hover:underline">Meet the committee →</button></div>
+          <div class="mt-8 text-center"><button type="button" data-home-cta="primary" data-navigate-page="members" class="text-blue-800 font-bold hover:underline">Meet the committee →</button></div>
         </div>
       </div>
 
@@ -484,7 +484,7 @@
                 </div>
               </div>
             </div>
-            <form id="contact-form" onsubmit="handleContactForm(event)" class="space-y-4" novalidate>
+            <form id="contact-form" class="space-y-4" novalidate>
               <div aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden">
                 <label for="contact-website">Leave this field empty</label>
                 <input id="contact-website" name="website" type="text" tabindex="-1" autocomplete="off" readonly>
@@ -548,9 +548,10 @@
             <h1 class="text-4xl font-extrabold text-slate-900 mt-1">Club Events & Programs</h1>
           </div>
           <div class="standalone-event-filters flex gap-2">
-            <button onclick="renderEvents('all')" class="px-4 py-2 rounded-xl bg-blue-900 text-white text-sm font-semibold">All</button>
-            <button onclick="renderEvents('upcoming')" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50">Upcoming</button>
-            <button onclick="renderEvents('past')" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50">Past</button>
+            <button type="button" data-event-filter="all" class="px-4 py-2 rounded-xl bg-blue-900 text-white text-sm font-semibold">All</button>
+            <button type="button" data-event-filter="upcoming" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50">Upcoming</button>
+            <button type="button" data-event-filter="ongoing" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50">Ongoing</button>
+            <button type="button" data-event-filter="past" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50">Past</button>
           </div>
         </div>
         <div id="events-grid" class="standalone-events-grid grid grid-cols-1 md:grid-cols-2 gap-6"></div>
@@ -574,13 +575,13 @@
             <h1 class="text-4xl font-extrabold text-slate-900 mt-1">Our Club Members</h1>
           </div>
           <div class="flex flex-col sm:flex-row gap-3">
-            <input id="member-search" oninput="renderMembers()" type="text" placeholder="Search name or role..."
+            <input id="member-search" type="text" placeholder="Search name or role..."
                    class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:border-blue-800">
             <label class="sr-only" for="member-year-filter">Filter members by BS year</label>
             <select id="member-year-filter" aria-label="Filter members by BS year" class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm">
               <option value="2082">BS 2083</option>
             </select>
-            <select id="member-filter" onchange="renderMembers()" class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm">
+            <select id="member-filter" class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm">
               <option value="all">All Positions</option>
             </select>
           </div>
@@ -603,9 +604,9 @@
             <h1 class="text-4xl font-extrabold text-slate-900 mt-1">Photo & Video Gallery</h1>
           </div>
           <div class="flex gap-2">
-            <button onclick="loadGallery('all')" class="px-4 py-2 rounded-xl bg-blue-900 text-white text-sm font-semibold">All Media</button>
-            <button onclick="loadGallery('photo')" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold">Photos</button>
-            <button onclick="loadGallery('video')" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold">Videos</button>
+            <button type="button" data-gallery-filter="all" class="px-4 py-2 rounded-xl bg-blue-900 text-white text-sm font-semibold">All Media</button>
+            <button type="button" data-gallery-filter="photo" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold">Photos</button>
+            <button type="button" data-gallery-filter="video" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-semibold">Videos</button>
           </div>
         </div>
         <div class="flex flex-col sm:flex-row gap-3 mb-6">
@@ -694,7 +695,7 @@
             <h1 class="text-4xl sm:text-5xl font-extrabold text-blue-950 mt-2">Become a Club Member</h1>
             <p class="text-blue-950 text-base mt-2">Fill out the form below to apply for membership and join our upcoming initiatives.</p>
           </div>
-          <form id="membership-form" onsubmit="handleFullJoin(event)" class="space-y-6">
+          <form id="membership-form" class="space-y-6">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
               <div>
                 <label for="application-name" class="block text-sm font-bold text-blue-950 uppercase mb-2">Full Name *</label>
@@ -740,7 +741,7 @@
               <label for="application-track-id" class="block text-sm font-bold text-blue-950 uppercase mb-2">Application reference ID</label>
               <div class="flex flex-col sm:flex-row gap-3">
                 <input id="application-track-id" type="text" maxlength="40" placeholder="Application reference ID" class="flex-1 px-4 py-3 rounded-xl border border-blue-950 text-sm">
-                <button type="button" onclick="trackApplication()" class="px-5 py-3 rounded-xl border border-blue-950 text-blue-950 font-semibold">Check status</button>
+                <button id="application-track-button" type="button" class="px-5 py-3 rounded-xl border border-blue-950 text-blue-950 font-semibold">Check status</button>
               </div>
               <p id="application-track-msg" class="hidden mt-2 text-sm" role="status" aria-live="polite"></p>
             </div>
@@ -758,7 +759,7 @@
   <!-- Lightbox Modal for Gallery -->
   <div id="lightbox-modal" class="hidden fixed inset-0 z-50 bg-slate-950/90 flex items-center justify-center p-4">
     <div class="max-w-4xl w-full relative">
-      <button onclick="closeLightbox()" class="absolute -top-10 right-0 text-white text-sm font-bold hover:text-amber-400">✕ Close</button>
+      <button id="lightbox-close" type="button" class="absolute -top-10 right-0 text-white text-sm font-bold hover:text-amber-400">✕ Close</button>
       <div id="lightbox-content"></div>
       <p id="lightbox-caption" class="text-white text-center mt-4 font-semibold"></p>
     </div>
@@ -776,13 +777,6 @@
         <label for="event-registration-email">Email</label>
         <input id="event-registration-email" name="email" type="email" required maxlength="254" autocomplete="email">
         <p class="hidden text-sm font-semibold text-red-700" data-email-error-for="event-registration-email">Invalid email address</p>
-        <div class="space-y-2" data-email-verification-for="event-registration-email">
-          <button type="button" data-email-send class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold">Send verification code</button>
-          <label class="block">Six-digit email code<input type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" data-email-code></label>
-          <button type="button" data-email-verify disabled class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50">Verify code</button>
-          <input type="hidden" name="verification_token" data-email-token>
-          <p data-email-status role="status" aria-live="polite"></p>
-        </div>
         <label for="event-registration-phone">Phone (optional)</label>
         <input id="event-registration-phone" name="phone" type="tel" maxlength="40" autocomplete="tel">
         <button class="standalone-register-submit" type="submit">Submit registration</button>
@@ -796,7 +790,7 @@
     <div class="ebs-footer-inner">
       <div class="ebs-footer-main">
         <div class="ebs-footer-identity">
-          <a href="#home" onclick="navigateTo('home'); return false;" class="ebs-footer-brand">
+          <a href="#home" data-page="home" class="ebs-footer-brand">
             <img data-site-setting-image="logo_url" src="assets/logo.jpeg" alt="Economics And Business Society logo" class="ebs-footer-logo" />
             <span data-site-setting="site_name">Economics And Business Society</span>
           </a>
@@ -815,10 +809,10 @@
 
         <nav id="public-footer-navigation" class="ebs-footer-navigation" aria-label="Footer navigation">
           <h2 class="ebs-footer-heading" data-site-setting="footer_navigation_heading">Navigation</h2>
-          <a href="#home" onclick="navigateTo('home'); return false;">Home</a>
-          <a href="#events" onclick="navigateTo('events'); return false;">Events</a>
-          <a href="#members" onclick="navigateTo('members'); return false;">Our Team</a>
-          <a href="#join" onclick="navigateTo('join'); return false;">Join Club</a>
+          <a href="#home" data-page="home">Home</a>
+          <a href="#events" data-page="events">Events</a>
+          <a href="#members" data-page="members">Our Team</a>
+          <a href="#join" data-page="join">Join Club</a>
         </nav>
 
         <div class="ebs-footer-contact">

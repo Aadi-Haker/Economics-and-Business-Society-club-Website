@@ -764,6 +764,10 @@ body {
   background: #0796b3;
 }
 
+.standalone-event-status.ongoing {
+  background: #207d61;
+}
+
 .standalone-event-card-body {
   display: flex;
   flex: 1;

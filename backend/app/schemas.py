@@ -170,7 +170,6 @@ class MemberRegistrationCreate(BaseModel):
     email: NormalizedEmail
     password: str = Field(min_length=12, max_length=256)
     display_name: str = Field(min_length=2, max_length=120)
-    verification_token: str = Field(min_length=32, max_length=256)
     phone: str | None = Field(default=None, max_length=40)
     academic_program: str | None = Field(default=None, max_length=120)
     semester: str | None = Field(default=None, max_length=40)
@@ -189,15 +188,6 @@ class MemberRegistrationCreate(BaseModel):
         if value is None or len(value) < 2:
             raise ValueError("Display name must contain at least two non-space characters")
         return value
-
-
-class EmailOTPRequest(BaseModel):
-    email: NormalizedEmail
-
-
-class EmailOTPVerify(BaseModel):
-    email: NormalizedEmail
-    code: str = Field(pattern=r"^\d{6}$")
 
 
 class MemberProfileUpdate(BaseModel):
@@ -245,13 +235,40 @@ class ContactStatusUpdate(BaseModel):
 class ContactReplyCreate(BaseModel):
     body: str = Field(min_length=2, max_length=5000)
 
-    @field_validator("body")
+
+class SupportTicketCreate(BaseModel):
+    subject: str = Field(min_length=3, max_length=180)
+    category: Literal["account", "membership", "event", "technical", "billing", "other"]
+    priority: Literal["low", "normal", "high", "urgent"] = "normal"
+    message: str = Field(min_length=10, max_length=5000)
+    email: NormalizedEmail | None = None
+
+    @field_validator("subject", "message")
     @classmethod
-    def strip_reply_body(cls, value):
+    def strip_support_text(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("Reply cannot contain only whitespace")
+            raise ValueError("This field cannot contain only whitespace")
         return value
+
+
+class SupportTicketReplyCreate(BaseModel):
+    body: str = Field(min_length=2, max_length=5000)
+    internal: bool = False
+
+    @field_validator("body")
+    @classmethod
+    def strip_reply(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Reply cannot be empty")
+        return value
+
+
+class SupportTicketUpdate(BaseModel):
+    status: Literal["open", "in_progress", "waiting", "resolved", "closed"] | None = None
+    priority: Literal["low", "normal", "high", "urgent"] | None = None
+    assigned_to: int | None = Field(default=None, ge=1)
 
 
 class NavigationItem(BaseModel):
@@ -528,12 +545,14 @@ class EventCreate(BaseModel):
     description: str = Field(default="", max_length=5000)
     starts_at: datetime
     ends_at: datetime | None = None
+    event_category: str = Field(default="General", min_length=2, max_length=100)
+    scheduled_at: datetime | None = None
     time_label: str | None = Field(default=None, max_length=100)
     location: str = Field(min_length=2, max_length=180)
     image_url: str | None = Field(default=None, max_length=1000)
     capacity: int | None = Field(default=None, gt=0, le=100000)
     registration_open: bool = False
-    status: Literal["draft", "published"] = "draft"
+    status: Literal["draft", "published", "archived"] = "draft"
 
     @field_validator("title", "location", "time_label")
     @classmethod
@@ -543,12 +562,20 @@ class EventCreate(BaseModel):
         value = value.strip()
         return value or None
 
+    @field_validator("event_category")
+    @classmethod
+    def strip_event_category(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Event category cannot contain only whitespace")
+        return value
+
     @field_validator("description")
     @classmethod
     def strip_event_description(cls, value):
         return value.strip()
 
-    @field_validator("starts_at", "ends_at")
+    @field_validator("starts_at", "ends_at", "scheduled_at")
     @classmethod
     def normalize_event_datetime(cls, value):
         if value is None:
@@ -574,7 +601,6 @@ class EventCreate(BaseModel):
 class EventRegistrationCreate(BaseModel):
     full_name: str = Field(min_length=2, max_length=120)
     email: NormalizedEmail
-    verification_token: str = Field(min_length=32, max_length=256)
     phone: str | None = Field(default=None, max_length=40)
 
     @field_validator("full_name", "phone")

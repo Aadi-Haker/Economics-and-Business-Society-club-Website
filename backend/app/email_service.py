@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 def send_email(recipient: str, subject: str, html_body: str, text_body: str | None = None) -> bool:
     host = os.getenv("SMTP_HOST")
-    sender = os.getenv("EMAIL_FROM")
+    sender = os.getenv("SMTP_FROM_EMAIL") or os.getenv("EMAIL_FROM")
     if not host or not sender:
         return False
 
@@ -61,15 +61,6 @@ def notify_password_reset(recipient: str, token: str, invitation: bool = False) 
         f"<p>{introduction}</p>"
         f'<p><a href="{safe_url}">{link_label}</a></p>'
         f"<p>This link expires in 30 minutes and can only be used once. {footer}</p>",
-    )
-
-
-def send_registration_otp(recipient: str, otp: str) -> bool:
-    return send_email(
-        recipient,
-        "Your CCRC EBS verification code",
-        f"<p>Your email verification code is <strong>{html.escape(otp)}</strong>.</p><p>It expires in five minutes. If you did not request it, you can ignore this message.</p>",
-        f"Your CCRC EBS email verification code is {otp}. It expires in five minutes.",
     )
 
 

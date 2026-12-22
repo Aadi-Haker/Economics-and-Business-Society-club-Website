@@ -2,7 +2,7 @@
 
 ## Compose topology
 
-Compose defines PostgreSQL, Redis, FastAPI, and Nginx. PostgreSQL and media use named persistent volumes. The API waits for healthy dependencies, applies Alembic migrations, and is not published directly. Nginx serves the Vite build and proxies API/media requests. The published HTTP port binds to loopback by default. The included Nginx configuration is HTTP-only and is not a public TLS endpoint.
+Compose defines PostgreSQL, Redis, FastAPI, and Nginx. PostgreSQL and media use named persistent volumes. The API waits for healthy dependencies, applies Alembic migrations with the dedicated migration URL, then serves requests with the restricted runtime database role; it is not published directly. Nginx serves the Vite build and proxies API/media requests. The published HTTP port binds to loopback by default. The included Nginx configuration is HTTP-only and is not a public TLS endpoint.
 
 The API container uses bounded per-process PostgreSQL pools (`DB_POOL_SIZE=5`, `DB_MAX_OVERFLOW=5` by default), a five-second connect timeout, and graceful Uvicorn shutdown. Budget the maximum database connections as `replicas × worker processes × (pool size + overflow) + other database clients`; the single Compose API process defaults to at most ten checked-out connections. `/api/v1/health/live` is a liveness probe; `/api/v1/health/ready` checks PostgreSQL and configured Redis. `/metrics` exposes per-process Prometheus text metrics and is intentionally not exposed through Nginx; scrape it only on a private network and protect any direct API access.
 
@@ -18,9 +18,23 @@ The included Nginx config limits ordinary API bodies to 1 MiB, homepage images t
 
 Copy `.env.local.example` to `.env.local`, replace example secrets, and run commands with `docker compose --env-file .env.local ...`. Keep development mode and loopback binding. The local API can use in-process rate limits; Redis is available in Compose.
 
+Compose uses separate `ccrc_app` (runtime DML only) and `ccrc_migrator` (schema owner) roles. The initialization script creates these roles automatically for a new PostgreSQL volume. Generate three distinct random passwords for `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`, and `MIGRATION_DB_PASSWORD`; the role passwords should be URL-safe hex strings. Existing volumes are not recreated or modified automatically. Back up the database first, then provision the roles without deleting the volume:
+
+```powershell
+docker compose --env-file .env.local up -d database
+docker compose --env-file .env.local exec -T database sh /docker-entrypoint-initdb.d/10-application-roles.sh
+docker compose --env-file .env.local up --build -d
+```
+
+The role script changes schema/table/sequence ownership and grants runtime DML privileges; it does not drop tables or rows. For managed PostgreSQL (including Render), provision the same separate roles using the database provider's administrative connection, set `DATABASE_URL` to the restricted `ccrc_app` URL and `MIGRATION_DATABASE_URL` to the schema-owner URL, and set the worker's `DATABASE_URL` to the restricted role. The Render Blueprint injects the provider connection only as `MIGRATION_DATABASE_URL`; its `DATABASE_URL` entries require manual restricted-role URLs.
+
 ## Production preparation
 
-1. Copy `.env.example` to an ignored production env file. Set unique secrets, strong PostgreSQL credentials, real `ALLOWED_HOSTS`, HTTPS `PUBLIC_BASE_URL`, secure cookies, SMTP host/sender/credentials, and Redis configuration. Startup rejects placeholder mail settings and invalid SMTP ports.
+### Domain-free and IP-based access
+
+A purchased domain or DNS record is not required for local development or private-LAN use: use the documented HTTP loopback setup or the local Compose URL. The application also accepts a configured IP address in `ALLOWED_HOSTS` and in the HTTPS `PUBLIC_BASE_URL`, so a domainless public-IP deployment can work when the host/provider supplies a trusted TLS certificate valid for that IP and a trusted proxy terminates TLS. IP-certificate issuance and renewal support varies by provider. A self-signed certificate is not publicly trusted; do not describe it as trusted HTTPS. Domain-based DNS and automatic certificate renewal are optional future deployment settings.
+
+1. Copy `.env.example` to an ignored production env file. Set a unique `SECRET_KEY` (32+ characters), distinct database owner/runtime/migration credentials, the actual public IP or hostname in `ALLOWED_HOSTS`, HTTPS `PUBLIC_BASE_URL`, secure cookies, SMTP host/sender/credentials, and Redis configuration. Startup rejects placeholders and invalid SMTP ports. Production container startup requires a separate `MIGRATION_DATABASE_URL`.
 2. Keep the Docker bridge subnet and `NGINX_PROXY_IP` non-overlapping with host/VPN networks and consistent with each other. Uvicorn trusts forwarded headers only from that fixed Nginx container IP; do not change it to `*`.
 3. Configure certificate-backed TLS termination at a trusted load balancer. It must overwrite `X-Forwarded-Proto` with the actual client-facing scheme; the included Nginx proxy passes this header to FastAPI. Restrict access to Nginx to that trusted load balancer, and configure Nginx real-IP trust for its exact source addresses before relying on client-IP rate limits. Keep the API private behind the configured proxy.
 4. Monitor SMTP delivery and test registration, contact, password reset, and invitation flows.

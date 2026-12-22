@@ -1,6 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
+type SupportTicketFixture = {
+  reference_id: string;
+  status: string;
+  messages: Array<Record<string, unknown>>;
+  [key: string]: unknown;
+};
+
 const siteSettings = {
   site_name: 'Economics And Business Society',
   site_tagline: 'Learn practical skills, share ideas and build confidence alongside your peers.',
@@ -38,10 +45,16 @@ async function openDashboard(
   recycleBin: Array<Record<string, unknown>> = [],
   galleryItems: Array<Record<string, unknown>> = [],
   announcements: Array<Record<string, unknown>> = [],
-  loginRetryAfter?: number
+  loginRetryAfter?: number,
+  supportTickets: SupportTicketFixture[] = [],
+  platformView = false,
+  platformBundleAvailable = true,
+  dashboardAvailable = true
 ) {
   const adminHtml = await readFile(new URL('../../admin/index.html', import.meta.url), 'utf8');
   const adminScript = await readFile(new URL('../../admin/admin.js', import.meta.url), 'utf8');
+  const adminAnalyticsScript = await readFile(new URL('../dist/admin/admin-analytics.js', import.meta.url), 'utf8');
+  const adminAnalyticsCss = await readFile(new URL('../dist/admin/admin-analytics.css', import.meta.url), 'utf8');
   const messages = [{
     reference_id: 'MSG-TEST-1', full_name: 'Visitor Example', email: 'visitor@example.edu', subject: 'Club question',
     message: 'Could you share more information?', status: 'unread', created_at: new Date().toISOString(), replies: [] as Array<Record<string, string>>
@@ -70,13 +83,22 @@ async function openDashboard(
 
   await page.route('**/admin/', route => route.fulfill({ contentType: 'text/html', body: adminHtml }));
   await page.route('**/admin/admin.js', route => route.fulfill({ contentType: 'text/javascript', body: adminScript }));
-  await page.route('**/admin/admin-analytics.js', route => route.fulfill({ contentType: 'text/javascript', body: '' }));
+  await page.route('**/admin/admin-analytics.js', route => platformBundleAvailable
+    ? route.fulfill({ contentType: 'text/javascript', body: adminAnalyticsScript })
+    : route.abort());
+  await page.route('**/admin/admin-analytics.css', route => route.fulfill({ contentType: 'text/css', body: adminAnalyticsCss }));
   await page.route('**/api/v1/**', async route => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
+    if (path === '/api/v1/admin/dashboard' && !dashboardAvailable) {
+      await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'Dashboard data is temporarily unavailable.' }) });
+      return;
+    }
     let data: unknown = [];
     let pagination: { total: number; offset: number; limit: number } | undefined;
     if (path === '/api/v1/auth/csrf') data = { csrf_token: 'test-csrf' };
+    else if (path === '/api/v1/auth/email-otp/request') data = { message: 'A verification code was sent.' };
+    else if (path === '/api/v1/auth/email-otp/verify') data = { verification_token: `test-email-verification-grant-${'a'.repeat(48)}` };
     else if (path === '/api/v1/auth/login') {
       if (loginRetryAfter) {
         await route.fulfill({
@@ -140,6 +162,26 @@ async function openDashboard(
     } else if (path === '/api/v1/admin/messages') {
       data = messages;
       pagination = { total: messages.length, offset: 0, limit: 100 };
+    } else if (path === '/api/v1/support/tickets' && request.method() === 'GET') {
+      const status = new URL(request.url()).searchParams.get('status');
+      const matching = supportTickets.filter(ticket => !status || ticket.status === status);
+      data = matching;
+      pagination = { total: matching.length, offset: 0, limit: 100 };
+    } else if (path.startsWith('/api/v1/support/tickets/') && path.endsWith('/messages') && request.method() === 'POST') {
+      const reference = decodeURIComponent(path.split('/').at(-2) || '');
+      const ticket = supportTickets.find(item => item.reference_id === reference);
+      const payload = request.postDataJSON() as { body: string; internal: boolean };
+      ticket?.messages.push({ id: (ticket.messages.length || 0) + 1, body: payload.body, internal: payload.internal, created_at: new Date().toISOString() });
+      data = { reference_id: reference, reply_added: true };
+    } else if (path.startsWith('/api/v1/support/tickets/') && request.method() === 'PATCH') {
+      const reference = decodeURIComponent(path.split('/').at(-1) || '');
+      const ticket = supportTickets.find(item => item.reference_id === reference);
+      const payload = request.postDataJSON() as { status: string; priority: string; assigned_to?: number };
+      if (ticket) Object.assign(ticket, payload);
+      data = { reference_id: reference, status: ticket?.status };
+    } else if (path.startsWith('/api/v1/support/tickets/') && request.method() === 'GET') {
+      const reference = decodeURIComponent(path.split('/').at(-1) || '');
+      data = supportTickets.find(item => item.reference_id === reference);
     } else if (path === '/api/v1/admin/gallery' && request.method() === 'GET') {
       data = galleryItems;
       pagination = { total: galleryItems.length, offset: 0, limit: 100 };
@@ -224,7 +266,9 @@ async function openDashboard(
       siteSettings.stored_keys = siteSettings.stored_keys.filter(key => key !== 'site_name');
       data = { key: 'site_name', deleted: true };
     } else if (path === '/api/v1/admin/settings' && request.method() === 'PUT') {
-      Object.assign(siteSettings, request.postDataJSON());
+      const payload = request.postDataJSON() as Record<string, unknown>;
+      delete payload.contact_email_verification_token;
+      Object.assign(siteSettings, payload);
       data = siteSettings;
     } else if (path === '/api/v1/admin/settings') data = siteSettings;
     else if (path === '/api/v1/admin/public-homepage' && request.method() === 'GET') {
@@ -243,9 +287,12 @@ async function openDashboard(
         total_users: 12, active_users: 10, inactive_users: 2, registered_members: 9, new_accounts_this_month: 3,
         total_applications: 7, pending_applications: 2, approved_applications: 4, rejected_applications: 1,
         new_applications_this_month: 2, total_records: 35, total_members: 5, active_members: 4,
-        total_messages: 3, total_events: 4, upcoming_events: 2, event_registrations: 8,
+        total_administrators: 3, active_administrators: 2,
+        total_messages: 3, total_events: 4, published_events: 2, draft_events: 1, scheduled_events: 1,
+        archived_events: 0, upcoming_events: 2, ongoing_events: 1, past_events: 1, event_registrations: 8,
         unread_messages: 1, gallery_items: 6, announcements: 2, site_content_items: 3,
-        monthly_activity: [], recent_activity: [],
+        published_site_content: 2, draft_site_content: 1,
+        monthly_activity: [{ month: 'Jan', applications: 2, registrations: 4 }], recent_activity: [],
       };
     } else if (path === '/api/v1/health') {
       data = { status: 'ok', database: 'ok', cache: 'not_configured' };
@@ -284,7 +331,7 @@ async function openDashboard(
       pagination = { total: 0, offset: 0, limit: 100 };
     }
     await route.fulfill({
-      status: path === '/api/v1/admin/users' && request.method() === 'POST' || path.endsWith('/replies') || (path === '/api/v1/admin/member-years' && request.method() === 'POST') || path.endsWith('/clone') ? 201 : 200,
+      status: path === '/api/v1/admin/users' && request.method() === 'POST' || path.endsWith('/replies') || path.endsWith('/messages') && request.method() === 'POST' || (path === '/api/v1/admin/member-years' && request.method() === 'POST') || path.endsWith('/clone') ? 201 : 200,
       contentType: 'application/json',
       body: JSON.stringify({ data, ...(pagination ? { pagination } : {}) })
     });
@@ -294,6 +341,11 @@ async function openDashboard(
   await page.getByLabel('User ID', { exact: true }).fill('adminaccount');
   await page.getByLabel('Password', { exact: true }).fill('test-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
+  if (role === 'super_administrator' && !platformView) {
+    await page.getByRole('button', { name: 'Return to admin workspace' }).click();
+    await page.getByRole('button', { name: 'Executive overview' }).click();
+    await expect(page.locator('#dashboard-analytics')).toBeVisible();
+  }
   return messages;
 }
 
@@ -330,6 +382,112 @@ test('super administrator can reply to a visitor from the inbox', async ({ page 
 
   await expect(page.locator('#records-body select')).toHaveValue('replied');
   expect(messages[0].replies[0].body).toBe('A super administrator response.');
+});
+
+test('super administrator gets a database-backed website control dashboard on desktop and mobile', async ({ page }) => {
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  const failedRequests: string[] = [];
+  const platformAssetStatuses: Record<string, number> = {};
+  page.on('pageerror', error => pageErrors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
+  page.on('requestfailed', request => failedRequests.push(request.url()));
+  page.on('response', response => {
+    const path = new URL(response.url()).pathname;
+    if (path.endsWith('/admin/admin-analytics.js') || path.endsWith('/admin/admin-analytics.css')) {
+      platformAssetStatuses[path.endsWith('.js') ? 'script' : 'stylesheet'] = response.status();
+    }
+  });
+  await openDashboard(page, 'super_administrator', [], [], [], [], [], undefined, [], true);
+
+  await expect(page.locator('body')).toHaveClass(/platform-mode/);
+  await expect(page.getByRole('heading', { name: 'Website overview', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Members 5/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Events 4/ })).toBeVisible();
+  await expect(page.getByText('2 active accounts')).toBeVisible();
+  await expect(page.getByText('Database records', { exact: true })).toBeVisible();
+  await expect(page.getByText('28,491', { exact: true })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Manage events' }).first().click();
+  await expect(page.locator('#event-tools')).toBeVisible();
+  await expect(page.locator('#event-status-filter')).toBeVisible();
+  await page.getByRole('button', { name: 'Platform console' }).click();
+  await expect(page.getByRole('heading', { name: 'Website overview', exact: true })).toBeVisible();
+
+  await page.keyboard.press('Control+k');
+  const commandDialog = page.getByRole('dialog', { name: 'Quick navigation' });
+  await expect(commandDialog).toBeVisible();
+  await commandDialog.getByLabel('Search management pages').fill('Manage members');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#member-tools')).toBeVisible();
+  await page.getByRole('button', { name: 'Platform console' }).click();
+  await expect(page.getByRole('heading', { name: 'Website overview', exact: true })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  await expect(page.getByRole('navigation', { name: 'Website operations' })).toBeVisible();
+  await page.getByRole('button', { name: 'Manage events' }).first().click();
+  await expect(page.locator('#event-tools')).toBeVisible();
+  expect(await page.locator('body').evaluate(element => element.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(platformAssetStatuses).toEqual({ script: 200, stylesheet: 200 });
+  expect(failedRequests).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
+test('super administrator sees recovery controls when the platform bundle fails to load', async ({ page }) => {
+  await openDashboard(page, 'super_administrator', [], [], [], [], [], undefined, [], true, false);
+
+  await expect(page.getByRole('alert')).toContainText('Platform dashboard could not be loaded');
+  await page.getByRole('button', { name: 'Return to CCRC administration' }).click();
+  await expect(page.locator('#dashboard')).toBeVisible();
+  await expect(page.locator('body')).not.toHaveClass(/platform-mode/);
+});
+
+test('super admin dashboard shows a retry state instead of becoming blank when live data fails', async ({ page }) => {
+  await openDashboard(page, 'super_administrator', [], [], [], [], [], undefined, [], true, true, false);
+
+  await expect(page.getByRole('alert')).toContainText('Dashboard data is temporarily unavailable.');
+  const retry = page.getByRole('button', { name: 'Retry' });
+  await expect(retry).toBeVisible();
+  await retry.click();
+  await expect(page.getByRole('alert')).toContainText('Dashboard data is temporarily unavailable.');
+});
+
+test('standard administrator cannot enter the platform console', async ({ page }) => {
+  await openDashboard(page);
+  await expect(page.getByRole('button', { name: 'Platform console' })).toBeHidden();
+  await expect(page.locator('#platform-dashboard-root')).toBeHidden();
+  await expect(page.locator('body')).not.toHaveClass(/platform-mode/);
+});
+
+test('super administrator can triage a support ticket and save an internal note', async ({ page }) => {
+  const supportTickets = [{
+    reference_id: 'SUP-TEST-1', subject: 'Unable to access an event', category: 'event', priority: 'high',
+    status: 'open', assigned_to: null, owner_user_id: 21, owner_email: 'member@example.edu',
+    created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    messages: [{ id: 1, body: 'The registration form returns an error.', internal: false, created_at: new Date().toISOString() }],
+  }];
+  await openDashboard(page, 'super_administrator', [], [], [], [], [], undefined, supportTickets);
+  await page.getByRole('button', { name: 'Support tickets' }).click();
+  await expect(page.locator('#records-body')).toContainText('SUP-TEST-1');
+  await expect(page.locator('#records-body')).toContainText('member@example.edu');
+
+  await page.getByRole('button', { name: 'Review' }).click();
+  await expect(page.getByRole('heading', { name: /Unable to access an event/ })).toBeVisible();
+  await expect(page.locator('#admin-ticket-thread')).toContainText('The registration form returns an error.');
+  await page.getByLabel('Status', { exact: true }).selectOption('in_progress');
+  await page.getByLabel('Assign to active staff User ID').fill('42');
+  await page.getByRole('button', { name: 'Save ticket updates' }).click();
+  await expect(page.locator('#records-body')).toContainText('in progress');
+  await expect(page.locator('#records-body')).toContainText('Staff #42');
+
+  await page.getByLabel('Reply or internal note').fill('Staff will investigate the form error.');
+  await page.getByLabel('Keep this as an internal staff note').check();
+  await page.getByRole('button', { name: 'Add message' }).click();
+  await expect(page.locator('#admin-ticket-thread')).toContainText('Internal staff note');
+  await expect(page.locator('#admin-ticket-thread')).toContainText('Staff will investigate the form error.');
+  expect(supportTickets[0].messages.at(-1)).toMatchObject({ body: 'Staff will investigate the form error.', internal: true });
 });
 
 test('administrator confirms contact-message deletion and removes it from the inbox', async ({ page }) => {
@@ -597,17 +755,31 @@ test('administrator can empty the recycle bin after confirming the item count', 
 });
 
 test('super administrator can update public website settings', async ({ page }) => {
+  const settingsRequests: Array<Record<string, unknown>> = [];
+  page.on('request', request => {
+    if (request.url().endsWith('/api/v1/admin/settings') && request.method() === 'PUT') {
+      settingsRequests.push(request.postDataJSON() as Record<string, unknown>);
+    }
+  });
   await openDashboard(page, 'super_administrator');
   await page.getByRole('button', { name: 'Site settings' }).click();
+  const settingsForm = page.locator('#site-settings-form');
   await expect(page.getByLabel('Website name')).toHaveValue('Economics And Business Society');
   await page.getByLabel('Website name').fill('CCRC Economics Society');
-  await page.getByLabel('Public contact email').fill('hello@example.edu');
+  await settingsForm.getByLabel('Public contact email').fill('hello@example.edu');
+  await settingsForm.getByRole('button', { name: 'Send verification code' }).click();
+  await expect(settingsForm.getByLabel('Six-digit email code')).toBeEnabled();
+  await settingsForm.getByLabel('Six-digit email code').fill('246810');
+  await settingsForm.getByRole('button', { name: 'Verify code' }).click();
+  await expect(settingsForm.getByText('Email ownership verified. Save to apply the change.')).toBeVisible();
   await page.getByLabel('Primary brand color').fill('#243f73');
   await page.getByLabel('Accent brand color').fill('#b27d1f');
   await page.getByRole('button', { name: 'Save website settings' }).click();
   await expect(page.locator('#settings-message')).toContainText('Website settings saved');
   expect(siteSettings.site_name).toBe('CCRC Economics Society');
   expect(siteSettings.contact_email).toBe('hello@example.edu');
+  expect(settingsRequests.at(-1)).toHaveProperty('contact_email_verification_token', `test-email-verification-grant-${'a'.repeat(48)}`);
+  expect(siteSettings).not.toHaveProperty('contact_email_verification_token');
   expect(siteSettings.primary_color).toBe('#243f73');
   expect(siteSettings.accent_color).toBe('#b27d1f');
 });
@@ -765,9 +937,13 @@ test('super administrator can create User ID accounts and directly change their 
     created_at: new Date().toISOString()
   }];
   const passwordChanges: Array<Record<string, unknown>> = [];
+  const accountCreationRequests: Array<Record<string, unknown>> = [];
   page.on('request', request => {
     if (request.url().includes('/api/v1/admin/users/42/password')) {
       passwordChanges.push(request.postDataJSON() as Record<string, unknown>);
+    }
+    if (request.url().endsWith('/api/v1/admin/users') && request.method() === 'POST') {
+      accountCreationRequests.push(request.postDataJSON() as Record<string, unknown>);
     }
   });
   await openDashboard(page, 'super_administrator', accounts);
@@ -790,14 +966,22 @@ test('super administrator can create User ID accounts and directly change their 
   await page.getByRole('button', { name: 'Create user account' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Aaditya Pandey');
   await page.getByLabel('Custom User ID').fill('aadi2026');
+  const userForm = page.locator('#user-form');
   const roleSelect = page.getByLabel('Role', { exact: true });
   await expect(roleSelect.locator('option')).toHaveText(['Admin', 'BOD Member', 'Member']);
   await roleSelect.selectOption('member');
   await page.getByLabel('Permanent password', { exact: true }).fill('Permanent-Pass-2026!');
+  await userForm.getByLabel('Email address (optional)').fill('aadi@outlook.com');
+  await expect(userForm.getByRole('button', { name: 'Send verification code' })).toHaveCount(0);
+  await expect(userForm.getByLabel('Six-digit email code')).toHaveCount(0);
   await page.getByRole('button', { name: 'Create user account', exact: true }).last().click();
 
   await expect(page.locator('#records-body')).toContainText('aadi2026');
-  expect(accounts.at(-1)).toMatchObject({ name: 'Aaditya Pandey', login_id: 'aadi2026', role: 'member' });
+  expect(accountCreationRequests.at(-1)).toMatchObject({
+    name: 'Aaditya Pandey', login_id: 'aadi2026', role: 'member', email: 'aadi@outlook.com',
+  });
+  expect(accountCreationRequests.at(-1)).not.toHaveProperty('verification_token');
+  expect(accounts.at(-1)).toMatchObject({ name: 'Aaditya Pandey', login_id: 'aadi2026', role: 'member', email: 'aadi@outlook.com' });
 });
 
 test('administrator cannot access user management controls', async ({ page }) => {
@@ -986,6 +1170,7 @@ test('homepage editor keeps the current photo and removes card icon fields', asy
   await expect(page.getByText('Icon / symbol', { exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect.poll(() => savedDrafts.length).toBe(1);
   expect(savedDrafts).toHaveLength(1);
   const savedSections = savedDrafts[0].sections as Array<Record<string, unknown>>;
   expect(savedSections.find(section => section.key === 'hero')?.image_url).toBe('/assets/group.jpeg');
@@ -994,6 +1179,7 @@ test('homepage editor keeps the current photo and removes card icon fields', asy
 
   await keepPhoto.uncheck();
   await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect.poll(() => savedDrafts.length).toBe(2);
   expect(savedDrafts).toHaveLength(2);
   const updatedSections = savedDrafts[1].sections as Array<Record<string, unknown>>;
   expect(updatedSections.find(section => section.key === 'hero')?.image_url).toBeNull();
@@ -1013,6 +1199,7 @@ test('homepage values cards can keep or remove their current photo', async ({ pa
   await expect(keepPhoto).toBeVisible();
   await expect(keepPhoto).toBeChecked();
   await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect.poll(() => savedDrafts.length).toBe(1);
   const savedValues = (savedDrafts[0].sections as Array<Record<string, unknown>>).find(section => section.key === 'values');
   expect((savedValues?.cards as Array<Record<string, unknown>>)[0]).toMatchObject({
     image_url: '/media/community-service.webp', image_alt: 'Community service volunteers',
@@ -1027,11 +1214,13 @@ test('homepage values cards can keep or remove their current photo', async ({ pa
   await page.locator('[data-home-card-upload-button]').click();
   await expect(page.locator('[data-home-card-upload-status]')).toContainText('uploaded');
   await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect.poll(() => savedDrafts.length).toBe(2);
   const uploadedValues = (savedDrafts[1].sections as Array<Record<string, unknown>>).find(section => section.key === 'values');
   expect((uploadedValues?.cards as Array<Record<string, unknown>>)[0]?.image_url).toBe('/media/new-community-photo.webp');
 
   await keepPhoto.uncheck();
   await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect.poll(() => savedDrafts.length).toBe(3);
   const updatedValues = (savedDrafts[2].sections as Array<Record<string, unknown>>).find(section => section.key === 'values');
   expect((updatedValues?.cards as Array<Record<string, unknown>>)[0]?.image_url).toBeNull();
 });

@@ -100,13 +100,17 @@ const technologyData = [
 ].map(([name, category, description, useCase, related, docs, difficulty]) => ({ name, category, description, useCase, related, docs, difficulty }));
 
 // Page Navigation
-function navigateTo(pageId) {
-  document.querySelectorAll('.page-section').forEach(sec => sec.classList.remove('active'));
-  const target = document.getElementById(pageId);
+let lastRenderedLocation = null;
+
+function navigateTo(pageId, { updateHistory = true } = {}) {
+  const normalizedPageId = pageId === 'home-contact' ? 'home-contact' : pageId;
+  const target = document.getElementById(normalizedPageId);
   const page = target?.closest('.page-section') || target;
+  if (!page) return;
+  document.querySelectorAll('.page-section').forEach(sec => sec.classList.remove('active'));
   if (page) page.classList.add('active');
 
-  const activeNavPage = pageId === 'event-detail' ? 'events' : pageId;
+  const activeNavPage = normalizedPageId === 'event-detail' ? 'events' : normalizedPageId === 'home-contact' ? 'home' : normalizedPageId;
   document.querySelectorAll('.nav-link').forEach(link => {
     link.classList.remove('active');
     if (link.dataset.page === activeNavPage) link.classList.add('active');
@@ -120,6 +124,12 @@ function navigateTo(pageId) {
 
   if (target && page && target !== page) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
   else window.scrollTo({ top: 0, behavior: 'smooth' });
+
+  const nextHash = `#${normalizedPageId}`;
+  if (updateHistory && window.location.hash !== nextHash) {
+    window.history.pushState({ standalonePage: normalizedPageId }, '', nextHash);
+  }
+  lastRenderedLocation = `${window.location.pathname}${window.location.hash}`;
 }
 
 function escapeHTML(value) {
@@ -150,19 +160,22 @@ function renderEvents(filter = 'all') {
   const filtered = filter === 'all' ? eventsData : eventsData.filter(e => e.category === filter);
 
   container.innerHTML = filtered.length ? filtered.map(ev => {
+    const isUpcoming = ev.category === 'upcoming';
+    const isOngoing = ev.category === 'ongoing';
     const hasCapacity = ev.remaining_capacity === undefined || ev.remaining_capacity === null || ev.remaining_capacity > 0;
-    const canRegister = ev.category === 'upcoming' && ev.registration_open && hasCapacity;
+    const canRegister = isUpcoming && ev.registration_open && hasCapacity;
     return `
     <article class="standalone-event-card bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden hover:shadow-md transition flex flex-col">
       <div class="standalone-event-card-banner">
         <button type="button" class="standalone-event-image-button" data-open-event="${escapeHTML(getEventSlug(ev))}" aria-label="View details for ${escapeHTML(ev.title)}">
           <img src="${escapeHTML(ev.image || 'assets/group.jpeg')}" alt="${escapeHTML(ev.title)}" loading="lazy" decoding="async">
         </button>
-        <span class="standalone-event-status ${ev.category === 'upcoming' ? 'upcoming' : 'past'}">${ev.category === 'upcoming' ? 'Upcoming' : 'PAST'}</span>
+        <span class="standalone-event-status ${isUpcoming ? 'upcoming' : isOngoing ? 'ongoing' : 'past'}">${isUpcoming ? 'Upcoming' : isOngoing ? 'Ongoing' : 'PAST'}</span>
       </div>
       <div class="standalone-event-card-body p-6 flex-1 flex flex-col">
-        ${ev.category === 'upcoming' ? `<div class="standalone-event-tags">
-          <span class="standalone-event-tag">Upcoming event</span>
+        ${ev.event_category ? `<span class="card-kicker">${escapeHTML(ev.event_category)}</span>` : ''}
+        ${isUpcoming || isOngoing ? `<div class="standalone-event-tags">
+          <span class="standalone-event-tag">${isUpcoming ? 'Upcoming event' : 'Ongoing event'}</span>
           ${canRegister ? '<span class="standalone-event-tag open">Registration open</span>' : ''}
         </div>` : ''}
         <h2 class="standalone-event-card-title"><button type="button" data-open-event="${escapeHTML(getEventSlug(ev))}">${escapeHTML(ev.title)}</button></h2>
@@ -172,7 +185,7 @@ function renderEvents(filter = 'all') {
         <div class="standalone-event-actions">
           <button type="button" class="standalone-event-details-button" data-open-event="${escapeHTML(getEventSlug(ev))}">View event details <span aria-hidden="true">→</span></button>
           ${canRegister ? `<button type="button" class="standalone-event-register-button" data-register-event="${escapeHTML(getEventSlug(ev))}">Register Now <span aria-hidden="true">→</span></button>` : ev.category === 'upcoming' && ev.registration_open && !hasCapacity ? '<span class="standalone-registration-full">Registration is full.</span>' : ''}
-          ${ev.category === 'upcoming' ? `<button type="button" class="standalone-event-membership-button" data-open-membership>Membership info</button>` : ''}
+          ${isUpcoming ? `<button type="button" class="standalone-event-membership-button" data-open-membership>Membership info</button>` : ''}
         </div>
       </div>
     </article>
@@ -223,6 +236,7 @@ function renderEventDetail(eventSlug) {
   activeEventDetailSlug = String(eventSlug);
 
   const upcoming = event.category === 'upcoming';
+  const ongoing = event.category === 'ongoing';
   const hasCapacity = event.remaining_capacity === undefined || event.remaining_capacity === null || event.remaining_capacity > 0;
   const canRegister = upcoming && event.registration_open && hasCapacity;
   const eventMedia = getEventGallery(event);
@@ -230,13 +244,14 @@ function renderEventDetail(eventSlug) {
     <div class="standalone-event-detail-container">
       <a href="#events" class="standalone-event-back" data-back-to-events>← Back to Events</a>
       <div class="standalone-event-detail-tags">
-        <span class="standalone-event-tag">${upcoming ? 'Upcoming event' : 'Past event'}</span>
+        <span class="standalone-event-tag">${upcoming ? 'Upcoming event' : ongoing ? 'Ongoing event' : 'Past event'}</span>
+        ${event.event_category ? `<span class="standalone-event-tag">${escapeHTML(event.event_category)}</span>` : ''}
         ${canRegister ? '<span class="standalone-event-tag open">Registration open</span>' : ''}
       </div>
       <h1 class="standalone-event-detail-title">${escapeHTML(event.title)}</h1>
       <div class="standalone-event-detail-banner">
         <img src="${escapeHTML(event.image || 'assets/group.jpeg')}" alt="${escapeHTML(event.title)} banner">
-        <span class="standalone-event-status ${upcoming ? 'upcoming' : 'past'}">${upcoming ? 'Upcoming' : 'Past'}</span>
+        <span class="standalone-event-status ${upcoming ? 'upcoming' : ongoing ? 'ongoing' : 'past'}">${upcoming ? 'Upcoming' : ongoing ? 'Ongoing' : 'Past'}</span>
       </div>
       <div class="standalone-event-detail-columns">
         <div class="standalone-event-detail-main">
@@ -324,7 +339,6 @@ function openEventRegistration(eventSlug) {
   title.textContent = `Register for ${selectedEvent.title}`;
   form.dataset.eventSlug = getEventSlug(selectedEvent);
   form.reset();
-  resetEmailVerification(form);
   resetEmailValidation(form);
   message.textContent = '';
   message.className = '';
@@ -392,7 +406,7 @@ function renderMembers() {
 
   container.innerHTML = filtered.length ? filtered.map(m => `
     <article class="member-card">
-      <button type="button" class="member-flip" onclick="toggleMemberFlip(this)"
+      <button type="button" class="member-flip" data-toggle-member-flip
               aria-pressed="false" aria-label="Show information about ${escapeHTML(m.name)}">
         <span class="member-flip-inner">
           <span class="member-face member-face--front">
@@ -411,6 +425,9 @@ function renderMembers() {
       <p class="member-role">${escapeHTML(m.role)}</p>
     </article>
   `).join('') : '<p class="member-empty">No members match your search.</p>';
+  container.querySelectorAll('[data-toggle-member-flip]').forEach(button => {
+    button.addEventListener('click', () => toggleMemberFlip(button));
+  });
 }
 
 function renderHomeMembers() {
@@ -419,7 +436,7 @@ function renderHomeMembers() {
 
   container.innerHTML = (homeMembersData || membersData).slice(0, 5).map(m => `
     <article class="home-member-card">
-      <button type="button" class="home-member-flip" onclick="toggleMemberFlip(this)"
+      <button type="button" class="home-member-flip" data-toggle-member-flip
               aria-pressed="false" aria-label="Show information about ${escapeHTML(m.name)}">
         <span class="home-member-flip-inner">
           <span class="home-member-face home-member-face--front">
@@ -437,6 +454,9 @@ function renderHomeMembers() {
       <p class="home-member-role">${escapeHTML(m.role)}</p>
     </article>
   `).join('');
+  container.querySelectorAll('[data-toggle-member-flip]').forEach(button => {
+    button.addEventListener('click', () => toggleMemberFlip(button));
+  });
 }
 
 // Render Gallery
@@ -697,110 +717,12 @@ function isEmailSyntaxValid(value) {
   return !!input.value && input.validity.valid;
 }
 
-const emailVerificationStates = new WeakMap();
-
-function setVerificationMessage(state, message, success = false) {
-  state.status.textContent = message;
-  state.status.classList.toggle('text-red-700', !!message && !success);
-  state.status.classList.toggle('text-green-700', !!message && success);
-}
-
-function refreshVerificationControls(state) {
-  const seconds = Math.max(0, Math.ceil((state.resendAt - Date.now()) / 1000));
-  state.sendButton.disabled = state.busy || seconds > 0;
-  state.code.disabled = state.busy || !state.requested;
-  state.sendButton.textContent = seconds > 0 ? `Resend code in ${seconds}s` : 'Send verification code';
-  state.verifyButton.disabled = state.busy || !state.code.value.match(/^\d{6}$/) || !state.requested || !!state.token.value;
-}
-
-function resetEmailVerification(form) {
-  const panel = form.querySelector('[data-email-verification-for]');
-  const state = panel && emailVerificationStates.get(panel);
-  if (!state) return;
-  state.token.value = '';
-  state.code.value = '';
-  state.requested = false;
-  state.resendAt = 0;
-  state.busy = false;
-  setVerificationMessage(state, '');
-  refreshVerificationControls(state);
-}
-
 function resetEmailValidation(form) {
   form.querySelectorAll('input[type="email"]').forEach(input => {
     delete input.dataset.emailTouched;
     input.setCustomValidity('');
     input.removeAttribute('aria-invalid');
     document.querySelector(`[data-email-error-for="${input.id}"]`)?.classList.add('hidden');
-  });
-}
-
-function initializeEmailVerification(form) {
-  form.querySelectorAll('[data-email-verification-for]').forEach(panel => {
-    const email = document.getElementById(panel.dataset.emailVerificationFor);
-    const sendButton = panel.querySelector('[data-email-send]');
-    const verifyButton = panel.querySelector('[data-email-verify]');
-    const code = panel.querySelector('[data-email-code]');
-    const token = panel.querySelector('[data-email-token]');
-    const status = panel.querySelector('[data-email-status]');
-    if (!email || !sendButton || !verifyButton || !code || !token || !status) return;
-    const state = { panel, email, sendButton, verifyButton, code, token, status, requested: false, resendAt: 0, busy: false };
-    emailVerificationStates.set(panel, state);
-    email.addEventListener('input', () => {
-      token.value = '';
-      code.value = '';
-      state.requested = false;
-      setVerificationMessage(state, '');
-      refreshVerificationControls(state);
-    });
-    code.addEventListener('input', () => {
-      code.value = code.value.replace(/\D/g, '').slice(0, 6);
-      refreshVerificationControls(state);
-    });
-    sendButton.addEventListener('click', async () => {
-      email.value = email.value.trim();
-      if (showEmailValidation(email, true)) {
-        setVerificationMessage(state, 'Invalid email address. Enter a valid email before requesting a code.');
-        email.focus();
-        return;
-      }
-      state.busy = true;
-      state.requested = false;
-      token.value = '';
-      refreshVerificationControls(state);
-      setVerificationMessage(state, 'Sending a verification code…');
-      try {
-        const result = await submitJson('/api/v1/auth/email-otp/request', { email: email.value });
-        state.requested = true;
-        state.resendAt = Date.now() + 60_000;
-        code.value = '';
-        setVerificationMessage(state, result.data.message || 'If this address can be registered, a verification code will be sent.', true);
-      } catch (error) {
-        setVerificationMessage(state, error.message);
-      } finally {
-        state.busy = false;
-        refreshVerificationControls(state);
-      }
-    });
-    verifyButton.addEventListener('click', async () => {
-      if (!state.requested || !/^\d{6}$/.test(code.value)) return;
-      state.busy = true;
-      refreshVerificationControls(state);
-      setVerificationMessage(state, 'Verifying your email code…');
-      try {
-        const result = await submitJson('/api/v1/auth/email-otp/verify', { email: email.value.trim(), code: code.value });
-        token.value = result.data.verification_token;
-        setVerificationMessage(state, 'Email verified. You can now submit the form.', true);
-      } catch (error) {
-        token.value = '';
-        setVerificationMessage(state, error.message);
-      } finally {
-        state.busy = false;
-        refreshVerificationControls(state);
-      }
-    });
-    window.setInterval(() => refreshVerificationControls(state), 1000);
-    refreshVerificationControls(state);
   });
 }
 
@@ -931,23 +853,16 @@ async function handleEventRegistration(e, eventSlug) {
     return;
   }
   message.classList.remove('text-green-700', 'text-red-700');
-  if (!form.elements.verification_token.value) {
-    message.textContent = 'Verify your email address before submitting this registration.';
-    message.classList.add('text-red-700');
-    return;
-  }
   button.disabled = true;
   try {
     const result = await submitJson(`/api/v1/events/${encodeURIComponent(eventSlug)}/register`, {
       full_name: form.elements.full_name.value,
       email: form.elements.email.value,
-      phone: form.elements.phone.value || null,
-      verification_token: form.elements.verification_token.value
+      phone: form.elements.phone.value || null
     });
     message.textContent = `Registration confirmed. Your reference is ${result.data.reference_id}.`;
     message.classList.add('text-green-700');
     form.reset();
-    resetEmailVerification(form);
     resetEmailValidation(form);
   } catch (error) {
     message.textContent = error.message;
@@ -1007,6 +922,7 @@ async function loadPublicContent() {
         title: item.title,
         starts_at: item.starts_at,
         ends_at: item.ends_at,
+        event_category: item.event_category,
         date: start.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
         time: item.time_label || start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
         location: item.location,
@@ -1518,6 +1434,37 @@ document.addEventListener('DOMContentLoaded', () => {
   loadSiteContent();
   loadPublicSiteSettings();
 
+  document.addEventListener('click', event => {
+    if (event.defaultPrevented) return;
+    const clickedElement = event.target instanceof Element ? event.target : event.target.parentElement;
+    const pageButton = clickedElement?.closest('[data-navigate-page]');
+    if (pageButton) {
+      event.preventDefault();
+      navigateTo(pageButton.dataset.navigatePage);
+      return;
+    }
+    const pageLink = clickedElement?.closest('a[href^="#"]');
+    if (!pageLink) return;
+    const pageId = pageLink.getAttribute('href').slice(1);
+    const target = document.getElementById(pageId);
+    const section = target?.closest('.page-section') || target;
+    if (!section?.classList.contains('page-section')) return;
+    event.preventDefault();
+    navigateTo(pageId);
+  });
+  document.querySelectorAll('[data-event-filter]').forEach(button => {
+    button.addEventListener('click', () => renderEvents(button.dataset.eventFilter));
+  });
+  document.querySelectorAll('[data-gallery-filter]').forEach(button => {
+    button.addEventListener('click', () => loadGallery(button.dataset.galleryFilter));
+  });
+  document.getElementById('member-search')?.addEventListener('input', renderMembers);
+  document.getElementById('member-filter')?.addEventListener('change', renderMembers);
+  document.getElementById('contact-form')?.addEventListener('submit', handleContactForm);
+  document.getElementById('membership-form')?.addEventListener('submit', handleFullJoin);
+  document.getElementById('application-track-button')?.addEventListener('click', trackApplication);
+  document.getElementById('lightbox-close')?.addEventListener('click', closeLightbox);
+
   document.getElementById('technology-search')?.addEventListener('input', renderTechnologyHub);
   document.getElementById('technology-category')?.addEventListener('change', renderTechnologyHub);
   document.getElementById('member-year-filter')?.addEventListener('change', event => {
@@ -1545,7 +1492,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('event-registration-form')?.addEventListener('submit', event => handleEventRegistration(event));
   initializeContactForm();
   initializeEmailValidation();
-  document.querySelectorAll('form').forEach(initializeEmailVerification);
 
   const mobileBtn = document.getElementById('mobile-menu-btn');
   if (mobileBtn) {
@@ -1555,4 +1501,14 @@ document.addEventListener('DOMContentLoaded', () => {
       mobileBtn.setAttribute('aria-expanded', String(!menu.classList.contains('hidden')));
     });
   }
+
+  const restoreHashRoute = () => {
+    const currentLocation = `${window.location.pathname}${window.location.hash}`;
+    if (currentLocation === lastRenderedLocation) return;
+    const pageId = window.location.hash.slice(1) || 'home';
+    navigateTo(document.getElementById(pageId) ? pageId : 'home', { updateHistory: false });
+  };
+  window.addEventListener('popstate', restoreHashRoute);
+  window.addEventListener('hashchange', restoreHashRoute);
+  restoreHashRoute();
 });

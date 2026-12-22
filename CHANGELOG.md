@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-21 - Member support-ticket center and staff queue
+
+- Added a member-facing support center for creating private tickets, filtering and paging through ticket history, and replying to owned conversations.
+- Added an Admin/Super Administrator queue with status filtering, thread review, staff assignment, status/priority updates, public replies, and internal notes; backend ownership checks hide internal notes from members and audit staff/member actions.
+- Added per-IP and optional per-email ticket-creation rate limits, regression tests, API documentation, and an updated gap assessment. No database migration was needed; file attachments, ticket-specific email notices, and anonymous guest ticket history remain outstanding.
+- Verified: all 154 backend tests and 84 Playwright E2E tests passed; the TypeScript/public/admin production builds and admin JavaScript syntax check passed.
+
+## 2026-12-20 - Email ownership verification, administrator OTP, and browser history
+
+- Required normalized, syntax/domain/MX-checked, non-disposable email addresses to complete a real six-digit ownership OTP before membership applications, contact messages, event registration, optional account/directory emails, support-ticket email addresses, or public contact-email changes are accepted as verified. OTP grants are hashed, email-bound, expiring, single-use, and rate-limited; legacy directory emails remain stored but are not exposed as verified.
+- Required a fresh email OTP sent to the configured administrator recipient on every password-verified administrator login; enforced five-minute expiry, five attempts, 60-second resend cooldown, fail-closed SMTP, and a persisted session gate that rejects pre-verification sessions. Other staff retain TOTP.
+- Added additive migrations `0028_admin_session_email_otp` and `0029_member_email_verification`; existing users, sessions, and member records are preserved.
+- Fixed standalone hash navigation restoration on Back/Forward and added public React/standalone route-history and admin email-control E2E coverage without changing branding or page layout.
+- Verified: 153 backend tests, 82 Playwright E2E tests, frontend production builds, JavaScript syntax checks, and SQLite migration preservation tests passed. Live SMTP, PostgreSQL, Firefox, Edge, and physical Android checks remain external/unavailable.
+
+## 2026-12-20 - Mandatory staff MFA
+
+- Added a backward-compatible staff login challenge with TOTP enrollment, QR provisioning, Fernet-encrypted secrets, replay protection, expiring single-use challenges, IP throttling, and one-time hashed recovery codes.
+- Required MFA before staff sessions are issued, denied legacy staff sessions without MFA enrollment, and added CSRF-protected recovery-code regeneration and MFA disablement with password/factor reauthentication and session revocation.
+- Integrated enrollment and self-service recovery into the existing admin sign-in and Sessions & security UI; preserved member password sign-in and existing branding/layout.
+- Added additive Alembic migration `0025_administrator_mfa`, production `MFA_ENCRYPTION_KEY` validation, API/security/admin documentation, and regression coverage for setup, retries, recovery-code reuse, session gating, and disablement.
+- Local backend tests pass; live PostgreSQL, Docker, external TLS, SMTP, and production deployment checks remain outstanding.
+
 ## 2026-12-19 - Public landing page manager
 
 - Added a unified Admin/Super Administrator Public Page Manager for the fixed homepage sections: hero, intro, values/cards, live stats, events, announcements, Patron message, member preview, gallery, join CTA, and contact block.

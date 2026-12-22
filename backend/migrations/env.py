@@ -13,7 +13,7 @@ backend_directory = str(Path(__file__).resolve().parents[1])
 if backend_directory not in sys.path:
     sys.path.insert(0, backend_directory)
 
-from app.database import Base
+from app.database import Base, normalize_database_url
 from app import models
 
 
@@ -23,7 +23,7 @@ if config.config_file_name is not None:
 
 database_url = os.getenv("DATABASE_URL")
 if database_url:
-    config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
+    config.set_main_option("sqlalchemy.url", normalize_database_url(database_url).replace("%", "%%"))
 target_metadata = Base.metadata
 
 

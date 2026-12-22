@@ -4,9 +4,12 @@ import { readFile } from 'node:fs/promises';
 async function mountAdmin(page: Page, routeApi: (path: string, method: string, body: unknown) => unknown) {
   const adminHtml = await readFile(new URL('../../admin/index.html', import.meta.url), 'utf8');
   const adminScript = await readFile(new URL('../../admin/admin.js', import.meta.url), 'utf8');
+  const adminAnalyticsScript = await readFile(new URL('../dist/admin/admin-analytics.js', import.meta.url), 'utf8');
+  const adminAnalyticsCss = await readFile(new URL('../dist/admin/admin-analytics.css', import.meta.url), 'utf8');
   await page.route('**/admin/', route => route.fulfill({ contentType: 'text/html', body: adminHtml }));
   await page.route('**/admin/admin.js', route => route.fulfill({ contentType: 'text/javascript', body: adminScript }));
-  await page.route('**/admin/admin-analytics.js', route => route.fulfill({ contentType: 'text/javascript', body: '' }));
+  await page.route('**/admin/admin-analytics.js', route => route.fulfill({ contentType: 'text/javascript', body: adminAnalyticsScript }));
+  await page.route('**/admin/admin-analytics.css', route => route.fulfill({ contentType: 'text/css', body: adminAnalyticsCss }));
   await page.route('**/api/v1/**', async route => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -29,6 +32,16 @@ const dashboard = {
   upcoming_events: 0, event_registrations: 0, unread_messages: 0,
   monthly_activity: [], recent_activity: [],
 };
+
+async function signInAsSuperAdmin(page: Page, password = 'temporary-test-password') {
+  await page.goto('/admin/');
+  await page.getByLabel('User ID', { exact: true }).fill('super2026');
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Return to admin workspace' }).click();
+  await page.getByRole('button', { name: 'Executive overview' }).click();
+  await expect(page.locator('#dashboard-analytics')).toBeVisible();
+}
 
 test('super administrator provisions an admin with a permanent password', async ({ page }) => {
   let created: Record<string, unknown> | null = null;
@@ -58,10 +71,7 @@ test('super administrator provisions an admin with a permanent password', async 
     return {};
   });
 
-  await page.goto('/admin/');
-  await page.getByLabel('User ID', { exact: true }).fill('super2026');
-  await page.getByLabel('Password', { exact: true }).fill('temporary-test-password');
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await signInAsSuperAdmin(page);
   await page.getByRole('button', { name: 'User management' }).click();
   await page.getByRole('button', { name: 'Create user account' }).click();
   await page.getByLabel('Name', { exact: true }).fill('New Admin');
@@ -79,9 +89,7 @@ test('super administrator provisions an admin with a permanent password', async 
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.locator('#dashboard')).toBeVisible();
   await page.getByRole('button', { name: 'Logout' }).click();
-  await page.getByLabel('User ID', { exact: true }).fill('super2026');
-  await page.getByLabel('Password', { exact: true }).fill('temporary-test-password');
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await signInAsSuperAdmin(page);
   await page.getByRole('button', { name: 'Audit log' }).click();
   await expect.poll(() => auditRequested).toBe(true);
 });
@@ -120,10 +128,7 @@ test('Super Administrator creates, edits, and deletes a custom role in the permi
     return {};
   });
 
-  await page.goto('/admin/');
-  await page.getByLabel('User ID', { exact: true }).fill('super2026');
-  await page.getByLabel('Password', { exact: true }).fill('temporary-test-password');
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await signInAsSuperAdmin(page);
   await page.getByRole('button', { name: 'Roles & permissions' }).click();
   const assignedRoleDelete = page.getByRole('button', { name: 'Delete custom role Assigned Editor permanently' });
   await expect(assignedRoleDelete).toBeDisabled();
@@ -172,10 +177,7 @@ test('Super Administrator can delete an unused legacy permission but not an assi
     return {};
   });
 
-  await page.goto('/admin/');
-  await page.getByLabel('User ID', { exact: true }).fill('super2026');
-  await page.getByLabel('Password', { exact: true }).fill('test-password');
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await signInAsSuperAdmin(page, 'test-password');
   await page.getByRole('button', { name: 'Roles & permissions' }).click();
 
   const assignedDelete = page.getByRole('button', { name: 'Delete permission legacy:assigned' });
@@ -228,10 +230,7 @@ test('Super Administrator can delete and clear audit records while cleanup entri
     return {};
   });
 
-  await page.goto('/admin/');
-  await page.getByLabel('User ID', { exact: true }).fill('super2026');
-  await page.getByLabel('Password', { exact: true }).fill('temporary-test-password');
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await signInAsSuperAdmin(page);
   await page.getByRole('button', { name: 'Audit log' }).click();
   await expect(page.locator('#records-body')).toContainText('update_member');
 

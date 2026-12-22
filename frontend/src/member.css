@@ -43,6 +43,132 @@
   margin-top: 1rem;
 }
 
+.support-center {
+  margin-top: 1.5rem;
+}
+
+.support-center h2,
+.support-center h3 {
+  margin-top: 0;
+}
+
+.support-create-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.8rem 1rem;
+  align-items: end;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: #f8fafc;
+}
+
+.support-create-form .field,
+.support-ticket-detail .field {
+  margin: 0;
+}
+
+.support-message-field {
+  grid-column: 1 / -1;
+}
+
+.support-create-form button {
+  justify-self: start;
+}
+
+.support-list-heading,
+.support-ticket-card,
+.support-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.support-list-heading {
+  margin: 1.4rem 0 0.75rem;
+}
+
+.support-list-heading h3,
+.support-ticket-card h4 {
+  margin: 0;
+}
+
+.support-list-heading .field {
+  min-width: min(100%, 220px);
+  margin: 0;
+}
+
+.support-ticket-list {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.support-ticket-card {
+  padding: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.support-ticket-card p {
+  margin: 0.35rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.support-ticket-card .button,
+.support-pagination .button,
+.support-ticket-detail .button {
+  min-height: 2.75rem;
+}
+
+.support-pagination {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-top: 0.8rem;
+}
+
+.support-pagination span {
+  margin-right: auto;
+}
+
+.support-ticket-detail {
+  margin-top: 1.25rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: #f8fafc;
+}
+
+.support-ticket-detail .support-list-heading {
+  margin-top: 0;
+}
+
+.support-ticket-thread {
+  display: grid;
+  gap: 0.7rem;
+  max-height: 24rem;
+  overflow-y: auto;
+  margin: 1rem 0;
+}
+
+.support-ticket-message {
+  padding: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: white;
+}
+
+.support-ticket-message p {
+  margin: 0 0 0.5rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.support-ticket-message time {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
 .member-mode-toggle {
   display: inline-block;
   margin-top: 1rem;
@@ -83,5 +209,22 @@
   }
   .member-account-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .support-create-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .support-message-field {
+    grid-column: auto;
+  }
+  .support-list-heading,
+  .support-ticket-card {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .support-list-heading .field {
+    min-width: 0;
+  }
+  .support-pagination {
+    justify-content: flex-start;
   }
 }

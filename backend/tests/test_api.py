@@ -28,7 +28,7 @@ from backend.app import email_service as email_service_module
 from backend.app import email_validation as email_validation_module
 from backend.app.database import Base, get_db
 from backend.app.main import app, login_windows, password_reset_completion_windows, password_reset_windows, request_windows
-from backend.app.models import ActivityLog, AdminSession, Announcement, ApplicationStatusHistory, ContactMessage, ContactReply, Event, EventAssignment, EventRegistration, EventTask, GalleryItem, Member, MemberYear, MembershipApplication, Notification, PasswordResetToken, Permission, Role, RolePermission, SiteContent, SystemSetting, User
+from backend.app.models import ActivityLog, AdminSession, Announcement, ApplicationStatusHistory, ContactMessage, ContactReply, Event, EventAssignment, EventRegistration, EventTask, GalleryItem, Member, MemberYear, MembershipApplication, Notification, PasswordResetToken, Permission, Role, RolePermission, SiteContent, SupportTicket, SupportTicketMessage, SystemSetting, User
 from backend.app.rbac_catalog import PERMISSION_DESCRIPTIONS, ROLE_LABELS, ROLE_PERMISSION_NAMES
 
 
@@ -83,9 +83,8 @@ def setup_function():
     db.close()
     request_windows.clear()
     main_module.member_registration_windows.clear()
-    main_module.email_otp_request_windows.clear()
-    main_module.email_otp_verify_windows.clear()
     main_module.email_registration_windows.clear()
+    main_module.support_ticket_email_windows.clear()
     getattr(main_module, "application_status_windows", {}).clear()
     login_windows.clear()
     password_reset_windows.clear()
@@ -96,8 +95,10 @@ def setup_function():
 def sign_in(email="admin@example.edu", role="administrator"):
     db = TestSession()
     role_record = db.query(Role).filter_by(name=role).one()
+    login_id = email.split("@", 1)[0][:40]
     db.add(User(
         email=email,
+        login_id=login_id,
         password_hash=PasswordHasher().hash("test-password-at-least-12"),
         role=role,
         role_id=role_record.id,
@@ -106,37 +107,31 @@ def sign_in(email="admin@example.edu", role="administrator"):
     db.close()
     response = client.post(
         "/api/v1/auth/login",
-        json={"email": email, "password": "test-password-at-least-12"},
+        json={"login_id": login_id, "password": "test-password-at-least-12"},
     )
     assert response.status_code == 200
     return response.json()["data"]["csrf_token"]
+
+
+def complete_login(response):
+    assert response.status_code == 200
+    return response
 
 
 def log_in_existing(email):
+    db = TestSession()
+    user = db.query(User).filter_by(email=email).one()
+    login_id = user.login_id
+    db.close()
     response = client.post(
         "/api/v1/auth/login",
-        json={"email": email, "password": "test-password-at-least-12"},
+        json={"login_id": login_id, "password": "test-password-at-least-12"},
     )
     assert response.status_code == 200
     return response.json()["data"]["csrf_token"]
 
 
-def verified_email_token(email, monkeypatch):
-    codes = []
-    monkeypatch.setattr(main_module, "validate_registration_email", lambda value: value.strip().lower())
-    monkeypatch.setattr(main_module, "send_registration_otp", lambda recipient, code: codes.append(code) or True)
-    requested = client.post("/api/v1/auth/email-otp/request", json={"email": email})
-    assert requested.status_code == 200
-    verified = client.post("/api/v1/auth/email-otp/verify", json={"email": email, "code": codes[-1]})
-    assert verified.status_code == 200
-    return verified.json()["data"]["verification_token"]
-
-
-def permit_test_email_domains(monkeypatch):
-    monkeypatch.setattr(main_module, "validate_registration_email", lambda value: value.strip().lower())
-
-
-def test_membership_application_skips_email_verification_but_event_registration_keeps_it(monkeypatch):
+def test_membership_application_and_event_registration_do_not_require_email_codes(monkeypatch):
     monkeypatch.setattr(main_module, "notify_new_application", lambda *args: [])
     application_email = "applicant-without-otp@example.edu"
     application = client.post(
@@ -164,17 +159,10 @@ def test_membership_application_skips_email_verification_but_event_registration_
     db.commit()
     db.close()
 
-    event_email = "verified-attendee@example.edu"
-    direct_event_registration = client.post(
-        "/api/v1/events/email-verification-event/register",
-        json={"full_name": "Unverified Attendee", "email": event_email},
-    )
-    assert direct_event_registration.status_code in {403, 422}
-
-    event_token = verified_email_token(event_email, monkeypatch)
+    event_email = "attendee@example.edu"
     event_registration = client.post(
         "/api/v1/events/email-verification-event/register",
-        json={"full_name": "Verified Attendee", "email": event_email, "verification_token": event_token},
+        json={"full_name": "Event Attendee", "email": event_email},
     )
     assert event_registration.status_code == 201
     assert event_registration.json()["data"]["status"] == "registered"
@@ -215,10 +203,10 @@ def test_super_administrator_provisions_permanent_password_without_forced_replac
     assert db.query(main_module.ActivityLog).filter_by(action="create_account").one().entity_reference == str(account.id)
     db.close()
 
-    permanent_login = client.post(
+    permanent_login = complete_login(client.post(
         "/api/v1/auth/login",
         json={"login_id": "newadmin2026", "password": "Permanent-Password-123"},
-    )
+    ))
     assert permanent_login.status_code == 200
     assert permanent_login.json()["data"]["user"]["must_change_password"] is False
     assert client.get("/api/v1/admin/dashboard").status_code == 200
@@ -232,11 +220,7 @@ def test_super_administrator_provisions_permanent_password_without_forced_replac
     assert invalid_password.status_code == 422
 
 
-def test_super_administrator_can_provision_alphanumeric_account_ids_with_non_gmail_recovery_email(monkeypatch):
-    def reject_public_registration_domain(_email):
-        raise main_module.EmailDomainError("Public registration domain validation should not run")
-
-    monkeypatch.setattr(main_module, "validate_registration_email", reject_public_registration_domain)
+def test_super_administrator_can_provision_alphanumeric_account_ids_with_optional_unverified_email():
     csrf_token = sign_in(email="id-admin@example.edu", role="super_administrator")
     created = client.post(
         "/api/v1/admin/users",
@@ -252,14 +236,17 @@ def test_super_administrator_can_provision_alphanumeric_account_ids_with_non_gma
 
     assert created.status_code == 201
     assert created.json()["data"]["login_id"] == "aadioffice"
+    db = TestSession()
+    assert db.query(User).filter_by(login_id="aadioffice").one().email_verified_at is None
+    db.close()
     accounts = client.get("/api/v1/admin/users")
     assert accounts.status_code == 200
     assert any(account["login_id"] == "aadioffice" for account in accounts.json()["data"])
 
-    login = client.post(
+    login = complete_login(client.post(
         "/api/v1/auth/login",
         json={"login_id": "aadioffice", "password": "Permanent-Password-123"},
-    )
+    ))
     assert login.status_code == 200
     assert login.json()["data"]["user"]["email"] == "aadi@outlook.com"
 
@@ -297,10 +284,10 @@ def test_super_administrator_creates_all_supported_roles_with_unique_user_ids_an
 
     login_client = TestClient(app)
     for account in created_accounts:
-        logged_in = login_client.post(
+        logged_in = complete_login(login_client.post(
             "/api/v1/auth/login",
             json={"login_id": account["login_id"].upper(), "password": account_password},
-        )
+        ))
         assert logged_in.status_code == 200
         assert logged_in.json()["data"]["user"]["role"] == account["role"]
         login_client.cookies.clear()
@@ -333,10 +320,10 @@ def test_super_administrator_password_change_audits_target_and_revokes_sessions(
     assert created.status_code == 201
     target_id = created.json()["data"]["id"]
     target_client = TestClient(app)
-    target_login = target_client.post(
+    target_login = complete_login(target_client.post(
         "/api/v1/auth/login",
         json={"login_id": "managedadmin", "password": "Original-Password-2026!"},
-    )
+    ))
     assert target_login.status_code == 200
     assert target_client.get("/api/v1/auth/me").status_code == 200
 
@@ -349,10 +336,10 @@ def test_super_administrator_password_change_audits_target_and_revokes_sessions(
     assert changed.json()["data"]["sessions_revoked"] is True
     assert changed.json()["data"]["revoked_session_count"] == 1
     assert target_client.get("/api/v1/auth/me").status_code == 401
-    target_login = target_client.post(
+    target_login = complete_login(target_client.post(
         "/api/v1/auth/login",
         json={"login_id": "managedadmin", "password": "Updated-Password-2026!"},
-    )
+    ))
     assert target_login.status_code == 200
 
     db = TestSession()
@@ -407,7 +394,7 @@ def test_only_super_administrator_can_create_accounts_or_send_password_links(mon
     assert "Only a Super Administrator" in password_link.json()["detail"]
 
 
-def test_public_member_registration_is_disabled_and_email_verification_does_not_create_accounts(monkeypatch):
+def test_public_member_registration_is_disabled():
     email = "self-registered@example.edu"
     direct = client.post(
         "/api/v1/auth/register",
@@ -416,7 +403,6 @@ def test_public_member_registration_is_disabled_and_email_verification_does_not_
             "password": "member-password-123",
             "display_name": "Club Member",
             "role": "super_administrator",
-            "verification_token": "unverified-token-value-that-is-long-enough",
         },
     )
     assert direct.status_code == 403
@@ -425,150 +411,15 @@ def test_public_member_registration_is_disabled_and_email_verification_does_not_
     db.close()
     assert client.post("/api/v1/auth/register", json={"email": email}).status_code == 422
 
-    monkeypatch.setattr(main_module, "validate_registration_email", lambda value: value)
-    sent_codes = []
-    monkeypatch.setattr(main_module, "send_registration_otp", lambda address, code: sent_codes.append(code) or True)
-    requested = client.post("/api/v1/auth/email-otp/request", json={"email": email})
-    assert requested.status_code == 200
-    assert client.post("/api/v1/auth/email-otp/request", json={"email": email}).status_code == 429
-    assert len(sent_codes) == 1 and len(sent_codes[0]) == 6
-    verification = client.post("/api/v1/auth/email-otp/verify", json={"email": email, "code": sent_codes[0]})
-    assert verification.status_code == 200
-    token = verification.json()["data"]["verification_token"]
-
-    response = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": email,
-            "password": "member-password-123",
-            "display_name": "Club Member",
-            "role": "super_administrator",
-            "verification_token": token,
-        },
-    )
-    assert response.status_code == 403
-    db = TestSession()
-    assert db.query(User).filter_by(email=email).one_or_none() is None
-    db.close()
+def test_email_code_endpoints_are_removed():
+    assert client.post("/api/v1/auth/email-otp/request", json={"email": "person@example.edu"}).status_code == 404
+    assert client.post("/api/v1/auth/email-otp/verify", json={"email": "person@example.edu", "code": "123456"}).status_code == 404
+    assert not any("email-otp" in path for path in client.get("/openapi.json").json()["paths"])
 
 
-def test_email_otp_limits_wrong_codes_expiry_and_single_use(monkeypatch):
-    email = "otp-flow@example.edu"
-    monkeypatch.setattr(main_module, "validate_registration_email", lambda value: value)
-    sent_codes = []
-    monkeypatch.setattr(main_module, "send_registration_otp", lambda address, code: sent_codes.append(code) or True)
-    assert client.post("/api/v1/auth/email-otp/request", json={"email": email}).status_code == 200
-    wrong_code = f"{(int(sent_codes[0]) + 1) % 1_000_000:06d}"
-    for _ in range(5):
-        invalid = client.post("/api/v1/auth/email-otp/verify", json={"email": email, "code": wrong_code})
-        assert invalid.status_code == 400
-    blocked = client.post("/api/v1/auth/email-otp/verify", json={"email": email, "code": sent_codes[0]})
-    assert blocked.status_code in {400, 429}
-
-    db = TestSession()
-    verification = db.query(main_module.EmailVerification).filter_by(email=email).one()
-    verification.sent_at = datetime.now(timezone.utc) - timedelta(seconds=61)
-    db.commit()
-    db.close()
-    assert client.post("/api/v1/auth/email-otp/request", json={"email": email}).status_code == 200
-    assert len(sent_codes) == 2
-    db = TestSession()
-    verification = db.query(main_module.EmailVerification).filter_by(email=email).one()
-    verification.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
-    db.commit()
-    db.close()
-    expired = client.post("/api/v1/auth/email-otp/verify", json={"email": email, "code": sent_codes[1]})
-    assert expired.status_code == 400
-
-
-def test_email_verification_normalizes_addresses_and_grants_expire(monkeypatch):
-    normalized_email = "verified-case@example.edu"
-    observed_addresses = []
-    sent_codes = []
-    monkeypatch.setattr(main_module, "validate_registration_email", lambda value: observed_addresses.append(value) or value.strip().lower())
-    monkeypatch.setattr(main_module, "send_registration_otp", lambda address, code: sent_codes.append((address, code)) or True)
-    requested = client.post("/api/v1/auth/email-otp/request", json={"email": "  Verified-Case@Example.EDU  "})
-    assert requested.status_code == 200
-    assert observed_addresses == [normalized_email]
-    assert sent_codes[0][0] == normalized_email
-    verified = client.post("/api/v1/auth/email-otp/verify", json={"email": normalized_email, "code": sent_codes[0][1]})
-    assert verified.status_code == 200
-    normalized_submission = client.post(
-        "/api/v1/applications",
-        json={
-            "full_name": "Normalized Email Applicant",
-            "email": "  VERIFIED-CASE@EXAMPLE.EDU  ",
-            "privacy_agreement": True,
-        },
-    )
-    assert normalized_submission.status_code == 201
-    db = TestSession()
-    assert db.query(main_module.MembershipApplication).filter_by(email=normalized_email).count() == 1
-    db.close()
-
-    expired_email = "expired-grant@example.edu"
-    expired_token = verified_email_token(expired_email, monkeypatch)
-    db = TestSession()
-    record = db.query(main_module.EmailVerification).filter_by(email=expired_email).one()
-    assert record.expires_at > record.verified_at + timedelta(minutes=9, seconds=59)
-    record.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
-    db.commit()
-    db.close()
-    expired_grant = client.post(
-        "/api/v1/auth/register",
-        json={
-            "email": expired_email,
-            "password": "expired-member-password",
-            "display_name": "Expired Grant Member",
-            "verification_token": expired_token,
-        },
-    )
-    assert expired_grant.status_code == 403
-
-
-def test_otp_request_returns_client_error_for_invalid_domain(monkeypatch):
-    def reject_domain(_email):
-        raise main_module.EmailDomainError("This email domain does not exist or has no mail service.")
-
-    monkeypatch.setattr(main_module, "validate_registration_email", reject_domain)
-    sent_codes = []
-    monkeypatch.setattr(main_module, "send_registration_otp", lambda address, code: sent_codes.append(code) or True)
-    response = client.post("/api/v1/auth/email-otp/request", json={"email": "person@example.invalid"})
-    assert response.status_code == 422
-    assert sent_codes == []
-
-
-def test_email_domain_validation_format_disposable_no_mx_and_dns_timeout(monkeypatch):
-    from backend.app.email_validation import EmailDomainError, EmailDomainUnavailable, validate_registration_email
-    import dns.exception
-    import dns.resolver
-
-    with pytest.raises(EmailDomainError):
-        validate_registration_email("not-an-email")
-    with pytest.raises(EmailDomainError):
-        validate_registration_email("person@mailinator.com")
-
-    class MissingMailResolver:
-        timeout = 0
-        lifetime = 0
-
-        def resolve(self, domain, record_type):
-            raise dns.resolver.NoAnswer
-
-    monkeypatch.setattr(email_validation_module.dns.resolver, "Resolver", MissingMailResolver)
-    with pytest.raises(EmailDomainError):
-        validate_registration_email("person@no-mail.example")
-
-    class TimedOutResolver:
-        timeout = 0
-        lifetime = 0
-
-        def resolve(self, domain, record_type):
-            raise dns.exception.Timeout
-
-    monkeypatch.setattr(email_validation_module.dns.resolver, "Resolver", TimedOutResolver)
-    with pytest.raises(EmailDomainUnavailable):
-        validate_registration_email("person@example.com")
+def test_event_registration_schema_has_no_verification_token():
+    schema = client.get("/openapi.json").json()["components"]["schemas"]["EventRegistrationCreate"]
+    assert "verification_token" not in schema["properties"]
 
 
 def test_contact_email_validation_uses_safe_dns_fallback(monkeypatch):
@@ -765,7 +616,7 @@ def test_event_and_announcement_submission_requires_bod_decision_before_publicat
 
 
 def test_admin_event_period_and_search_filters_are_server_side():
-    csrf_token = sign_in()
+    csrf_token = sign_in(role="super_administrator")
     headers = {"X-CSRF-Token": csrf_token}
     past = client.post(
         "/api/v1/admin/events",
@@ -787,8 +638,56 @@ def test_admin_event_period_and_search_filters_are_server_side():
     assert [event["slug"] for event in search_results] == [upcoming.json()["data"]["slug"]]
 
 
-def test_executive_event_assignment_scopes_event_registration_and_task_access(monkeypatch):
-    permit_test_email_domains(monkeypatch)
+def test_scheduled_event_is_published_after_approval_and_schedule_time():
+    admin_csrf = sign_in(email="scheduled-event-admin@example.edu", role="administrator")
+    schedule_time = datetime.now(timezone.utc) + timedelta(days=2)
+    start_time = schedule_time + timedelta(days=1)
+    created = client.post(
+        "/api/v1/admin/events",
+        headers={"X-CSRF-Token": admin_csrf},
+        json={
+            "title": "Scheduled Category Event",
+            "description": "A reviewed event that becomes public at its scheduled time.",
+            "starts_at": start_time.isoformat(),
+            "scheduled_at": schedule_time.isoformat(),
+            "event_category": "Workshop",
+            "ends_at": (start_time + timedelta(hours=2)).isoformat(),
+            "location": "Campus Hall",
+            "status": "published",
+        },
+    )
+    assert created.status_code == 201
+    event = created.json()["data"]
+    assert event["status"] == "scheduled"
+    assert event["approval_status"] == "pending"
+    assert event["event_category"] == "Workshop"
+    assert client.get("/api/v1/events", params={"period": "upcoming"}).json()["data"] == []
+
+    board_csrf = sign_in(email="scheduled-event-reviewer@example.edu", role="bod_member")
+    approved = client.post(
+        f"/api/v1/admin/events/{event['slug']}/approval",
+        headers={"X-CSRF-Token": board_csrf},
+        json={"decision": "approved"},
+    )
+    assert approved.status_code == 200
+    assert approved.json()["data"]["status"] == "scheduled"
+    assert client.get("/api/v1/events", params={"period": "upcoming"}).json()["data"] == []
+
+    db = TestSession()
+    stored_event = db.query(Event).filter_by(slug=event["slug"]).one()
+    stored_event.scheduled_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    db.commit()
+    db.close()
+
+    public_events = client.get("/api/v1/events", params={"period": "upcoming"}).json()["data"]
+    published = next(item for item in public_events if item["slug"] == event["slug"])
+    assert published["status"] == "published"
+    assert published["event_category"] == "Workshop"
+    assert published["category"] == "upcoming"
+    assert client.get(f"/api/v1/events/{event['slug']}").status_code == 200
+
+
+def test_executive_event_assignment_scopes_event_registration_and_task_access():
     super_csrf = sign_in(email="supervisor@example.edu", role="super_administrator")
     event_response = client.post(
         "/api/v1/admin/events",
@@ -820,6 +719,7 @@ def test_executive_event_assignment_scopes_event_registration_and_task_access(mo
     executive = User(
         display_name="Assigned Executive",
         email="assigned-executive@example.edu",
+        login_id="assigned-executive",
         password_hash=PasswordHasher().hash("permanent-executive-123"),
         role="executive_member",
         role_id=executive_role.id,
@@ -838,10 +738,10 @@ def test_executive_event_assignment_scopes_event_registration_and_task_access(mo
     db.commit()
     db.close()
 
-    executive_login = client.post(
+    executive_login = complete_login(client.post(
         "/api/v1/auth/login",
-        json={"email": "assigned-executive@example.edu", "password": "permanent-executive-123"},
-    )
+        json={"login_id": "assigned-executive", "password": "permanent-executive-123"},
+    ))
     assert executive_login.status_code == 200
     executive_session_cookie = client.cookies.get(main_module.SESSION_COOKIE)
     executive_csrf = executive_login.json()["data"]["csrf_token"]
@@ -854,10 +754,10 @@ def test_executive_event_assignment_scopes_event_registration_and_task_access(mo
     assert client.get(f"/api/v1/admin/events/{event['slug']}").status_code == 404
     assert client.get(f"/api/v1/admin/events/{event['slug']}/registrations").status_code == 404
 
-    super_login = client.post(
+    super_login = complete_login(client.post(
         "/api/v1/auth/login",
-        json={"email": "supervisor@example.edu", "password": "test-password-at-least-12"},
-    )
+        json={"login_id": "supervisor", "password": "test-password-at-least-12"},
+    ))
     assert super_login.status_code == 200
     super_csrf = super_login.json()["data"]["csrf_token"]
     assignment = client.post(
@@ -872,10 +772,10 @@ def test_executive_event_assignment_scopes_event_registration_and_task_access(mo
         json={"user_id": executive_id},
     ).status_code == 409
 
-    executive_login = client.post(
+    executive_login = complete_login(client.post(
         "/api/v1/auth/login",
-        json={"email": "assigned-executive@example.edu", "password": "permanent-executive-123"},
-    )
+        json={"login_id": "assigned-executive", "password": "permanent-executive-123"},
+    ))
     executive_csrf = executive_login.json()["data"]["csrf_token"]
     visible_events = client.get("/api/v1/admin/events").json()["data"]
     assert [item["slug"] for item in visible_events] == [event["slug"]]
@@ -897,10 +797,10 @@ def test_executive_event_assignment_scopes_event_registration_and_task_access(mo
     ).json()["data"]["status"] == "completed"
     assert client.get(f"/api/v1/admin/events/{other_event['slug']}/tasks").status_code == 404
 
-    super_login = client.post(
+    super_login = complete_login(client.post(
         "/api/v1/auth/login",
-        json={"email": "supervisor@example.edu", "password": "test-password-at-least-12"},
-    )
+        json={"login_id": "supervisor", "password": "test-password-at-least-12"},
+    ))
     super_csrf = super_login.json()["data"]["csrf_token"]
     assert client.delete(
         f"/api/v1/admin/events/{event['slug']}/assignments/{executive_id}",
@@ -950,11 +850,12 @@ def test_assignable_executives_lists_only_active_non_deleted_accounts_for_assign
     assert response.json()["data"] == [{"id": active_executive_id, "email": "active-executive@example.edu"}]
 
 
-def test_admin_login_cookie_is_not_persisted_after_browser_close():
+def test_admin_password_login_issues_a_session_without_mfa_challenge():
     db = TestSession()
     admin_role = db.query(Role).filter_by(name="administrator").one()
     db.add(User(
         email="session@example.edu",
+        login_id="session",
         password_hash=PasswordHasher().hash("test-password-at-least-12"),
         role="administrator",
         role_id=admin_role.id,
@@ -964,13 +865,18 @@ def test_admin_login_cookie_is_not_persisted_after_browser_close():
 
     response = client.post(
         "/api/v1/auth/login",
-        json={"email": "session@example.edu", "password": "test-password-at-least-12"},
+        json={"login_id": "session", "password": "test-password-at-least-12"},
     )
 
     assert response.status_code == 200
-    cookie = response.headers["set-cookie"].lower()
-    assert "max-age=" not in cookie
-    assert "expires=" not in cookie
+    assert response.json()["data"]["user"]["role"] == "administrator"
+    assert response.json()["data"]["csrf_token"]
+    assert "set-cookie" in response.headers
+    assert response.headers["cache-control"] == "no-store"
+    admin_page = client.get("/admin/")
+    assert "Two-step verification" not in admin_page.text
+    assert "script-src 'self'" in admin_page.headers["content-security-policy"]
+    assert client.get("/api/v1/auth/me").status_code == 200
 
 
 def test_admin_login_with_malformed_password_hash_returns_unauthorized():
@@ -999,6 +905,7 @@ def test_login_rate_limit_allows_shared_address_retries_and_reports_cooldown(mon
     admin_role = db.query(Role).filter_by(name="administrator").one()
     db.add(User(
         email="rate-limit@example.edu",
+        login_id="rate-limit",
         password_hash="test-hash",
         role="administrator",
         role_id=admin_role.id,
@@ -1019,13 +926,13 @@ def test_login_rate_limit_allows_shared_address_retries_and_reports_cooldown(mon
     for _ in range(6):
         response = client.post(
             "/api/v1/auth/login",
-            json={"email": "rate-limit@example.edu", "password": "incorrect-password"},
+            json={"login_id": "rate-limit", "password": "incorrect-password"},
         )
         assert response.status_code == 401
 
     successful_login = client.post(
         "/api/v1/auth/login",
-        json={"email": "rate-limit@example.edu", "password": "correct-password"},
+        json={"login_id": "rate-limit", "password": "correct-password"},
     )
     assert successful_login.status_code == 200
 
@@ -1033,7 +940,7 @@ def test_login_rate_limit_allows_shared_address_retries_and_reports_cooldown(mon
     login_windows["testclient"].extend([main_module.time.monotonic()] * 20)
     limited_login = client.post(
         "/api/v1/auth/login",
-        json={"email": "rate-limit@example.edu", "password": "correct-password"},
+        json={"login_id": "rate-limit", "password": "correct-password"},
     )
     assert limited_login.status_code == 429
     assert 1 <= int(limited_login.headers["Retry-After"]) <= 900
@@ -1081,6 +988,69 @@ def test_public_events_period_filter_excludes_past_events():
 
     assert response.status_code == 200
     assert [event["slug"] for event in response.json()["data"]] == ["future-event"]
+
+
+def test_public_event_lifecycle_categories_match_period_filters_and_dashboard_counts():
+    now = datetime.now(timezone.utc)
+    db = TestSession()
+    db.add_all([
+        Event(
+            slug="lifecycle-upcoming",
+            title="Upcoming Event",
+            description="Not started yet",
+            starts_at=now + timedelta(days=2),
+            ends_at=now + timedelta(days=3),
+            location="CCRC",
+            status="published",
+            approval_status="approved",
+        ),
+        Event(
+            slug="lifecycle-ongoing",
+            title="Ongoing Event",
+            description="In progress",
+            starts_at=now - timedelta(days=1),
+            ends_at=now + timedelta(days=1),
+            location="CCRC",
+            status="published",
+            approval_status="approved",
+        ),
+        Event(
+            slug="lifecycle-past",
+            title="Past Event",
+            description="Finished",
+            starts_at=now - timedelta(days=2),
+            ends_at=now - timedelta(days=1),
+            location="CCRC",
+            status="published",
+            approval_status="approved",
+        ),
+        Event(
+            slug="lifecycle-past-no-end",
+            title="Past Event without End Time",
+            description="Finished at its start time",
+            starts_at=now - timedelta(days=2),
+            location="CCRC",
+            status="published",
+            approval_status="approved",
+        ),
+    ])
+    db.commit()
+    db.close()
+
+    by_period = {
+        period: {event["slug"]: event["category"] for event in client.get("/api/v1/events", params={"period": period}).json()["data"]}
+        for period in ("upcoming", "ongoing", "past")
+    }
+    assert by_period["upcoming"] == {"lifecycle-upcoming": "upcoming"}
+    assert by_period["ongoing"] == {"lifecycle-ongoing": "ongoing"}
+    assert by_period["past"] == {"lifecycle-past": "past", "lifecycle-past-no-end": "past"}
+
+    sign_in(email="lifecycle-admin@example.edu", role="super_administrator")
+    dashboard = client.get("/api/v1/admin/dashboard").json()["data"]
+    assert dashboard["published_events"] == 4
+    assert dashboard["upcoming_events"] == 1
+    assert dashboard["ongoing_events"] == 1
+    assert dashboard["past_events"] == 2
 
 
 def test_admin_can_save_event_without_a_description():
@@ -1143,6 +1113,16 @@ def test_admin_dashboard_metrics_are_role_protected_and_have_six_months():
     data = response.json()["data"]
     assert data["total_members"] == 0
     assert data["active_members"] == 0
+    assert data["total_administrators"] == 1
+    assert data["active_administrators"] == 1
+    assert data["total_events"] == 0
+    assert data["published_events"] == 0
+    assert data["upcoming_events"] == 0
+    assert data["ongoing_events"] == 0
+    assert data["past_events"] == 0
+    assert data["site_content_items"] == 0
+    assert data["published_site_content"] == 0
+    assert data["draft_site_content"] == 0
     assert data["total_users"] == 1
     assert data["active_users"] == 1
     assert data["inactive_users"] == 0
@@ -1171,8 +1151,7 @@ def test_admin_dashboard_metrics_are_role_protected_and_have_six_months():
     assert client.get("/api/v1/admin/audit").status_code == 403
 
 
-def test_audit_log_filters_by_actor_action_target_and_returns_safe_metadata(monkeypatch):
-    permit_test_email_domains(monkeypatch)
+def test_audit_log_filters_by_actor_action_target_and_returns_safe_metadata():
     csrf_token = sign_in(email="audit-admin@example.edu", role="super_administrator")
     created = client.post(
         "/api/v1/admin/users",
@@ -1190,7 +1169,7 @@ def test_audit_log_filters_by_actor_action_target_and_returns_safe_metadata(monk
     response = client.get(
         "/api/v1/admin/audit",
         params={
-            "actor": "audit-admin@example.edu",
+            "actor": "audit-admin",
             "action": "create_account",
             "entity_type": "user",
             "search": "audit-target@example.edu",
@@ -1205,7 +1184,7 @@ def test_audit_log_filters_by_actor_action_target_and_returns_safe_metadata(monk
     assert result["pagination"]["total"] == 1
     assert len(result["data"]) == 1
     entry = result["data"][0]
-    assert entry["actor"] == "audit-admin@example.edu"
+    assert entry["actor"] == "audit-admin"
     assert entry["action"] == "create_account"
     assert entry["entity_type"] == "user"
     assert entry["metadata"] == {
@@ -1216,13 +1195,12 @@ def test_audit_log_filters_by_actor_action_target_and_returns_safe_metadata(monk
         "role": "administrator",
         "actor_email": "audit-admin@example.edu",
         "actor_name": None,
-        "actor_login_id": None,
+        "actor_login_id": "audit-admin",
     }
     assert "Audit-Permanent-Password-2026!" not in response.text
 
 
-def test_audit_actor_email_remains_filterable_after_account_hard_delete(monkeypatch):
-    permit_test_email_domains(monkeypatch)
+def test_audit_actor_email_remains_filterable_after_account_hard_delete():
     owner_csrf = sign_in(email="audit-owner@example.edu", role="super_administrator")
     created = client.post(
         "/api/v1/admin/users",
@@ -1239,10 +1217,10 @@ def test_audit_actor_email_remains_filterable_after_account_hard_delete(monkeypa
     db = TestSession()
     target_id = db.query(User).filter_by(login_id="deletedactor").one().id
     db.close()
-    target_login = client.post(
+    target_login = complete_login(client.post(
         "/api/v1/auth/login",
         json={"login_id": "deletedactor", "password": "Deleted-Actor-Password-2026!"},
-    )
+    ))
     assert target_login.status_code == 200
 
     deleting_admin_csrf = sign_in(email="audit-owner-2@example.edu", role="super_administrator")
@@ -1258,8 +1236,7 @@ def test_audit_actor_email_remains_filterable_after_account_hard_delete(monkeypa
     assert response.json()["data"][0]["actor"] == "Deleted Actor"
 
 
-def test_super_administrator_account_search_matches_role_and_email(monkeypatch):
-    permit_test_email_domains(monkeypatch)
+def test_super_administrator_account_search_matches_role_and_email():
     csrf_token = sign_in(email="search-admin@example.edu", role="super_administrator")
     headers = {"X-CSRF-Token": csrf_token}
     for email, role in (
@@ -1324,8 +1301,21 @@ def test_alembic_migrates_a_fresh_database_and_seeds_rbac(tmp_path):
     assert result.returncode == 0, result.stderr
     connection = sqlite3.connect(database)
     try:
-        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0024_restore_reset_tokens"
+        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0031_event_categories_and_scheduling"
+        feature_tables = {
+            "api_token_sessions", "account_verification_links", "short_urls", "short_url_clicks",
+            "chat_conversations", "chat_participants", "chat_messages", "chat_socket_tickets",
+            "stored_files", "booking_slots", "bookings",
+        }
+        migrated_tables = {row[0] for row in connection.execute("select name from sqlite_master where type = 'table'")}
+        assert feature_tables.issubset(migrated_tables)
+        assert "email_otp_verified" in {column[1] for column in connection.execute("pragma table_info(admin_sessions)")}
+        assert "email_verified_at" in {column[1] for column in connection.execute("pragma table_info(members)")}
         assert connection.execute("select 1 from sqlite_master where type = 'table' and name = 'email_verifications'").fetchone()
+        event_columns = {column[1] for column in connection.execute("pragma table_info(events)")}
+        assert {"event_category", "scheduled_at"}.issubset(event_columns)
+        event_indexes = {index[1] for index in connection.execute("pragma index_list(events)")}
+        assert "ix_events_scheduled_at" in event_indexes
         assert connection.execute("select count(*) from roles").fetchone()[0] == 8
         assert connection.execute("select count(*) from permissions").fetchone()[0] == 33
         assert connection.execute("select count(*) from role_permissions").fetchone()[0] > 0
@@ -1335,6 +1325,9 @@ def test_alembic_migrates_a_fresh_database_and_seeds_rbac(tmp_path):
         assert connection.execute("select name from sqlite_master where type='table' and name='event_tasks'").fetchone()
         assert connection.execute("select name from sqlite_master where type='table' and name='event_approvals'").fetchone()
         assert connection.execute("select name from sqlite_master where type='table' and name='announcement_approvals'").fetchone()
+        assert connection.execute("select name from sqlite_master where type='table' and name='admin_mfa_credentials'").fetchone()
+        assert connection.execute("select name from sqlite_master where type='table' and name='mfa_login_challenges'").fetchone()
+        assert connection.execute("select name from sqlite_master where type='table' and name='mfa_recovery_codes'").fetchone()
         assert connection.execute("select bs_year, is_active from member_years order by bs_year").fetchall() == [(2082, 0), (2083, 1)]
         assert "bs_year" in {column[1] for column in connection.execute("pragma table_info(members)").fetchall()}
         assert connection.execute("select dflt_value from pragma_table_info('members') where name = 'bs_year'").fetchone()[0] == "'2083'"
@@ -1400,6 +1393,67 @@ def test_alembic_migrates_a_fresh_database_and_seeds_rbac(tmp_path):
         connection.close()
 
 
+def test_email_verification_migrations_preserve_existing_users_sessions_and_members(tmp_path):
+    database = tmp_path / "existing-email-data.db"
+    environment = os.environ.copy()
+    environment["DATABASE_URL"] = f"sqlite:///{database.as_posix()}"
+    root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "-c", "backend/alembic.ini", "upgrade", "0027_admin_email_otp"],
+        cwd=root,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+    connection = sqlite3.connect(database)
+    try:
+        role_id = connection.execute("select id from roles where name = 'super_administrator'").fetchone()[0]
+        connection.execute(
+            "insert into users (display_name, email, login_id, password_hash, role, role_id, is_active, "
+            "must_change_password, email_verified_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ("Existing Administrator", "admin@example.edu", "existing-admin", "hashed-password", "super_administrator", role_id, 1, 0, "2025-01-02 03:04:05"),
+        )
+        user_id = connection.execute("select id from users where login_id = 'existing-admin'").fetchone()[0]
+        connection.execute(
+            "insert into admin_sessions (token_hash, csrf_hash, user_id, expires_at) values (?, ?, ?, ?)",
+            ("a" * 64, "b" * 64, user_id, "2099-01-01 00:00:00"),
+        )
+        connection.execute(
+            "insert into members (slug, bs_year, full_name, position, email, public_contact, is_active, sort_order, social_links) "
+            "values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ("existing-directory-member", 2083, "Existing Member", "Advisor", "legacy@example.edu", 1, 1, 0, "{}"),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "-c", "backend/alembic.ini", "upgrade", "head"],
+        cwd=root,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+    connection = sqlite3.connect(database)
+    try:
+        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0031_event_categories_and_scheduling"
+        assert connection.execute("select email_otp_verified from admin_sessions").fetchone()[0] == 0
+        assert connection.execute("select email, email_verified_at from users where login_id = 'existing-admin'").fetchone() == (
+            "admin@example.edu", "2025-01-02 03:04:05",
+        )
+        assert connection.execute("select email, email_verified_at from members where slug = 'existing-directory-member'").fetchone() == (
+            "legacy@example.edu", None,
+        )
+    finally:
+        connection.close()
+
+
 def test_upgrade_restores_missing_password_reset_tokens_table_at_latest_revision(tmp_path):
     database = tmp_path / "missing-password-reset-tokens.db"
     environment = os.environ.copy()
@@ -1438,7 +1492,7 @@ def test_upgrade_restores_missing_password_reset_tokens_table_at_latest_revision
     connection = sqlite3.connect(database)
     try:
         assert connection.execute("select version_num from alembic_version").fetchone()[0] == (
-            "0024_restore_reset_tokens"
+            "0031_event_categories_and_scheduling"
         )
         assert connection.execute(
             "select name from sqlite_master where type='table' and name='password_reset_tokens'"
@@ -1482,7 +1536,7 @@ def test_upgrade_handles_database_at_missing_0018_revision(tmp_path):
     connection = sqlite3.connect(database)
     try:
         columns = {column[1] for column in connection.execute("pragma table_info(users)")}
-        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0024_restore_reset_tokens"
+        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0031_event_categories_and_scheduling"
         assert {"display_name", "login_id", "must_change_password"}.issubset(columns)
         assert "uq_users_login_id_ci" in {
             index[1]
@@ -1525,7 +1579,7 @@ def test_login_id_migration_accepts_existing_sqlite_expression_index(tmp_path):
     assert result.returncode == 0, result.stderr
     connection = sqlite3.connect(database)
     try:
-        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0024_restore_reset_tokens"
+        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0031_event_categories_and_scheduling"
         assert "uq_users_login_id_ci" in {
             index[1]
             for index in connection.execute("pragma index_list(users)")
@@ -1570,7 +1624,7 @@ def test_login_id_migration_adds_missing_nullable_column(tmp_path):
         }
         assert "login_id" in columns
         assert "uq_users_login_id_ci" in unique_indexes
-        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0024_restore_reset_tokens"
+        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0031_event_categories_and_scheduling"
     finally:
         connection.close()
 
@@ -1726,7 +1780,7 @@ def test_member_year_migration_upgrades_a_legacy_0015_database(tmp_path):
         assert connection.execute("select bs_year from members where slug = ?", ("legacy-committee-member",)).fetchone() == (2082,)
         assert connection.execute("select bs_year, is_active from member_years order by bs_year").fetchall() == [(2082, 0), (2083, 1)]
         assert connection.execute("select dflt_value from pragma_table_info('members') where name = 'bs_year'").fetchone()[0] == "'2083'"
-        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0024_restore_reset_tokens"
+        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0031_event_categories_and_scheduling"
     finally:
         connection.close()
 
@@ -1812,6 +1866,189 @@ def test_admin_page_never_restores_a_session_and_is_not_cached():
     response = client.get("/admin/")
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
+
+
+def test_notification_inbox_is_user_scoped_read_unread_and_paginated():
+    csrf_token = sign_in()
+    db = TestSession()
+    user = db.query(User).filter_by(email="admin@example.edu").one()
+    db.add_all([
+        Notification(recipient=user.email, recipient_user_id=user.id, notification_type="security",
+                     title="Security alert", body="A session was revoked", delivery_status="sent"),
+        Notification(recipient=user.email, recipient_user_id=user.id, notification_type="system",
+                     title="Announcement", body="Maintenance completed", delivery_status="sent"),
+    ])
+    db.commit()
+    db.close()
+
+    listed = client.get("/api/v1/notifications?limit=1")
+    assert listed.status_code == 200
+    assert len(listed.json()["data"]) == 1
+    notification_id = listed.json()["data"][0]["id"]
+    assert listed.json()["data"][0]["read"] is False
+
+    marked = client.post(
+        f"/api/v1/notifications/{notification_id}/read",
+        headers={"X-CSRF-Token": csrf_token},
+    )
+    assert marked.status_code == 200
+    unread = client.get("/api/v1/notifications?unread_only=true")
+    assert unread.status_code == 200
+
+
+def test_support_ticket_creation_owner_history_and_staff_assignment():
+    created = client.post("/api/v1/support/tickets", json={
+        "subject": "Cannot access event",
+        "category": "technical",
+        "priority": "high",
+        "message": "I receive an access error when opening the event details.",
+        "email": "visitor@example.edu",
+    })
+    assert created.status_code == 201
+    reference = created.json()["data"]["reference_id"]
+
+    db = TestSession()
+    ticket = db.query(SupportTicket).filter_by(reference_id=reference).one()
+    assert ticket.owner_user_id is None
+    assert db.query(SupportTicketMessage).filter_by(ticket_id=ticket.id).count() == 1
+    db.close()
+
+    sign_in(email="unrelated-member@example.edu", role="member")
+    denied = client.get(f"/api/v1/support/tickets/{reference}")
+    assert denied.status_code == 404
+
+    csrf_token = sign_in(role="super_administrator")
+    staff_list = client.get("/api/v1/support/tickets")
+    assert staff_list.status_code == 200
+    assert staff_list.json()["data"][0]["owner_email"] == "visitor@example.edu"
+    staff_detail = client.get(f"/api/v1/support/tickets/{reference}")
+    assert staff_detail.status_code == 200
+    assert staff_detail.json()["data"]["owner_user_id"] is None
+    assert staff_detail.json()["data"]["owner_email"] == "visitor@example.edu"
+    updated = client.patch(
+        f"/api/v1/support/tickets/{reference}",
+        json={"status": "in_progress", "priority": "urgent"},
+        headers={"X-CSRF-Token": csrf_token},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["data"]["status"] == "in_progress"
+
+
+def test_support_ticket_accepts_email_without_verification_code():
+    response = client.post("/api/v1/support/tickets", json={
+        "subject": "Cannot access event",
+        "category": "technical",
+        "message": "I receive an access error when opening the event details.",
+        "email": "visitor@example.edu",
+    })
+    assert response.status_code == 201
+
+
+def test_support_ticket_creation_is_rate_limited_by_ip():
+    payload = {
+        "subject": "Visitor support",
+        "category": "other",
+        "priority": "normal",
+        "message": "Please contact me about the club activities.",
+    }
+    for _ in range(10):
+        response = client.post("/api/v1/support/tickets", json=payload)
+        assert response.status_code == 201
+
+    limited = client.post("/api/v1/support/tickets", json=payload)
+    assert limited.status_code == 429
+    assert int(limited.headers["Retry-After"]) > 0
+
+
+def test_audit_chain_verification_accepts_new_activity_and_detects_modification():
+    csrf_token = sign_in(role="super_administrator")
+    verify = client.get("/api/v1/admin/audit/verify", headers={"X-CSRF-Token": csrf_token})
+    assert verify.status_code == 200
+    assert verify.json()["data"]["valid"] is True, verify.json()
+
+    db = TestSession()
+    record = db.query(ActivityLog).order_by(ActivityLog.id.asc()).first()
+    assert record is not None
+    record.action = "tampered_action"
+    db.commit()
+    db.close()
+
+    verify = client.get("/api/v1/admin/audit/verify", headers={"X-CSRF-Token": csrf_token})
+    assert verify.status_code == 200
+    assert verify.json()["data"]["valid"] is False
+
+
+def test_super_admin_password_login_needs_no_email_challenge_and_preserves_legacy_sessions():
+    db = TestSession()
+    role = db.query(Role).filter_by(name="super_administrator").one()
+    user = User(
+        email=None,
+        login_id="001",
+        password_hash=PasswordHasher().hash("Password-Only-Login-2026!"),
+        role="super_administrator",
+        role_id=role.id,
+        is_active=True,
+    )
+    db.add(user)
+    db.commit()
+    user_id = user.id
+    db.close()
+
+    login = client.post("/api/v1/auth/login", json={
+        "login_id": "001",
+        "password": "Password-Only-Login-2026!",
+    })
+    assert login.status_code == 200
+    data = login.json()["data"]
+    assert data["user"]["role"] == "super_administrator"
+    assert data["csrf_token"]
+    assert "email_otp_required" not in data
+    assert client.cookies.get(main_module.SESSION_COOKIE)
+    assert client.get("/api/v1/auth/me").status_code == 200
+    assert client.post("/api/v1/auth/email-otp/verify-admin-login", json={}).status_code == 404
+    assert client.post("/api/v1/auth/email-otp/resend-admin-login", json={}).status_code == 404
+
+    client.cookies.clear()
+    db = TestSession()
+    role = db.query(Role).filter_by(name="super_administrator").one()
+    db.add(User(
+        email="optional-recovery@example.edu",
+        login_id="recovery-user-id",
+        password_hash=PasswordHasher().hash("Password-Only-Login-2026!"),
+        role="super_administrator",
+        role_id=role.id,
+        is_active=True,
+    ))
+    db.commit()
+    db.close()
+    email_login = client.post("/api/v1/auth/login", json={
+        "login_id": "optional-recovery@example.edu",
+        "password": "Password-Only-Login-2026!",
+    })
+    assert email_login.status_code == 401
+    id_login = client.post("/api/v1/auth/login", json={
+        "login_id": "recovery-user-id",
+        "password": "Password-Only-Login-2026!",
+    })
+    assert id_login.status_code == 200
+
+    client.cookies.clear()
+    db = TestSession()
+    legacy_token = main_module.secrets.token_urlsafe(48)
+    db.add(AdminSession(
+        token_hash=main_module._digest(legacy_token),
+        csrf_hash=main_module._digest("legacy-csrf-token"),
+        user_id=user_id,
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+    ))
+    db.commit()
+    db.close()
+    client.cookies.set(main_module.SESSION_COOKIE, legacy_token)
+    assert client.get("/api/v1/auth/me").status_code == 200
+
+
+def test_admin_shell_requires_login_and_uses_session_invalidation():
+    response = client.get("/admin/")
     assert 'id="login-id" name="login_id"' in response.text
     assert "Logout" in response.text
 
@@ -1965,6 +2202,7 @@ def test_super_administrator_hard_deletion_revokes_auth_and_preserves_history():
         role = db.query(Role).filter_by(name=role_name).one()
         account = User(
             email=f"deleted.{role_name}@example.edu",
+            login_id=f"deleted.{role_name}",
             password_hash=PasswordHasher().hash("test-password-at-least-12"),
             role=role_name,
             role_id=role.id,
@@ -2004,15 +2242,15 @@ def test_super_administrator_hard_deletion_revokes_auth_and_preserves_history():
                 title="Test assigned task",
             ))
         db.commit()
-        account_email = account.email
+        account_login_id = account.login_id
         db.close()
 
         account_client = TestClient(app)
         login_windows.clear()
-        login = account_client.post(
+        login = complete_login(account_client.post(
             "/api/v1/auth/login",
-            json={"email": account_email, "password": "test-password-at-least-12"},
-        )
+            json={"login_id": account_login_id, "password": "test-password-at-least-12"},
+        ))
         assert login.status_code == 200
         assert account_client.get("/api/v1/auth/me").status_code == 200
 
@@ -2036,7 +2274,7 @@ def test_super_administrator_hard_deletion_revokes_auth_and_preserves_history():
         login_windows.clear()
         assert account_client.post(
             "/api/v1/auth/login",
-            json={"email": account_email, "password": "test-password-at-least-12"},
+            json={"login_id": account_login_id, "password": "test-password-at-least-12"},
         ).status_code == 401
 
         db = TestSession()
@@ -2135,6 +2373,7 @@ def test_only_super_administrator_can_use_recovery_and_lower_role_password_chang
     admin_role = db.query(Role).filter_by(name="administrator").one()
     lower_account = User(
         email="staff@example.edu",
+        login_id="staff",
         password_hash=PasswordHasher().hash("Original-Staff-Password-2026!"),
         role="administrator",
         role_id=admin_role.id,
@@ -2176,10 +2415,10 @@ def test_only_super_administrator_can_use_recovery_and_lower_role_password_chang
     db.close()
 
     lower_client = TestClient(app)
-    lower_login = lower_client.post(
+    lower_login = complete_login(lower_client.post(
         "/api/v1/auth/login",
-        json={"login_id": "staff@example.edu", "password": "Original-Staff-Password-2026!"},
-    )
+        json={"login_id": "staff", "password": "Original-Staff-Password-2026!"},
+    ))
     assert lower_login.status_code == 200
     csrf_token = lower_login.json()["data"]["csrf_token"]
     change = lower_client.post(
@@ -2227,6 +2466,7 @@ def test_account_role_change_revokes_existing_sessions():
     admin_role = db.query(Role).filter_by(name="administrator").one()
     target = User(
         email="member.admin@example.edu",
+        login_id="member.admin",
         password_hash=PasswordHasher().hash("test-password-at-least-12"),
         role="administrator",
         role_id=admin_role.id,
@@ -2238,10 +2478,10 @@ def test_account_role_change_revokes_existing_sessions():
     db.close()
 
     target_client = TestClient(app)
-    login_response = target_client.post(
+    login_response = complete_login(target_client.post(
         "/api/v1/auth/login",
-        json={"email": "member.admin@example.edu", "password": "test-password-at-least-12"},
-    )
+        json={"login_id": "member.admin", "password": "test-password-at-least-12"},
+    ))
     assert login_response.status_code == 200
     assert target_client.get("/api/v1/auth/me").status_code == 200
 
@@ -2258,15 +2498,13 @@ def test_account_role_change_revokes_existing_sessions():
     target_client.close()
 
 
-def test_application_submission_generates_reference_and_status_is_public_safe(monkeypatch):
+def test_application_submission_generates_reference_and_status_is_public_safe():
     email = "student@example.edu"
-    token = verified_email_token(email, monkeypatch)
     response = client.post(
         "/api/v1/applications",
         json={
             "full_name": "Test Applicant",
             "email": email,
-            "verification_token": token,
             "phone": "+977 9800000000",
             "privacy_agreement": True,
         },
@@ -2346,12 +2584,11 @@ def test_application_deletion_requires_csrf_and_manage_permission():
     db.close()
 
 
-def test_application_status_lookup_is_rate_limited(monkeypatch):
+def test_application_status_lookup_is_rate_limited():
     email = "student@example.edu"
-    token = verified_email_token(email, monkeypatch)
     response = client.post(
         "/api/v1/applications",
-        json={"full_name": "Test Applicant", "email": email, "verification_token": token, "privacy_agreement": True},
+        json={"full_name": "Test Applicant", "email": email, "privacy_agreement": True},
     )
     reference = response.json()["data"]["application_id"]
 
@@ -2363,6 +2600,7 @@ def test_application_status_lookup_is_rate_limited(monkeypatch):
 
 def test_health_check_reports_database_readiness():
     assert client.get("/api/v1/health").json()["data"]["database"] == "ok"
+
 
     def unavailable_db():
         class UnavailableDatabase:
@@ -2380,6 +2618,42 @@ def test_health_check_reports_database_readiness():
 
     assert response.status_code == 503
     assert response.json()["detail"] == "Service temporarily unavailable"
+
+
+def test_production_readiness_rejects_an_expired_worker_heartbeat(monkeypatch):
+    class CacheWithoutWorker:
+        def ping(self):
+            return True
+
+        def ttl(self, key):
+            assert key == "ccrc:background-worker:heartbeat"
+            return -2
+
+    monkeypatch.setattr(main_module, "ENVIRONMENT", "production")
+    monkeypatch.setattr(main_module, "rate_limit_redis", CacheWithoutWorker())
+
+    response = client.get("/api/v1/health/ready")
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Background worker is unavailable"
+
+
+def test_production_readiness_accepts_a_fresh_worker_heartbeat(monkeypatch):
+    class CacheWithWorker:
+        def ping(self):
+            return True
+
+        def ttl(self, key):
+            assert key == "ccrc:background-worker:heartbeat"
+            return 15
+
+    monkeypatch.setattr(main_module, "ENVIRONMENT", "production")
+    monkeypatch.setattr(main_module, "rate_limit_redis", CacheWithWorker())
+
+    response = client.get("/api/v1/health/ready")
+
+    assert response.status_code == 200
+    assert response.json()["data"]["worker"]["status"] == "ok"
 
 
 def test_liveness_is_independent_of_dependencies_and_metrics_endpoint_is_scrapeable():
@@ -2407,8 +2681,42 @@ def test_liveness_is_independent_of_dependencies_and_metrics_endpoint_is_scrapea
     assert "/metrics\"" not in metrics_response.text
 
 
+def test_production_html_has_csp_and_metrics_require_a_token(monkeypatch):
+    monkeypatch.setattr(main_module, "ENVIRONMENT", "production")
+    monkeypatch.delenv("METRICS_TOKEN", raising=False)
+
+    with TestClient(app, base_url="https://testserver") as secure_client:
+        homepage_response = secure_client.get("/")
+        assert homepage_response.status_code == 200
+        assert "default-src 'self'" in homepage_response.headers["content-security-policy"]
+        assert "frame-ancestors 'none'" in homepage_response.headers["content-security-policy"]
+        assert secure_client.get("/metrics").status_code == 404
+
+        monkeypatch.setenv("METRICS_TOKEN", "test-metrics-token")
+        assert secure_client.get(
+            "/metrics",
+            headers={"Authorization": "Bearer wrong-token"},
+        ).status_code == 404
+        protected_metrics = secure_client.get(
+            "/metrics",
+            headers={"Authorization": "Bearer test-metrics-token"},
+        )
+        assert protected_metrics.status_code == 200
+        assert protected_metrics.headers["cache-control"] == "no-store"
+
+
 def test_production_rejects_http_api_requests_but_keeps_health_check(monkeypatch):
     monkeypatch.setattr(main_module, "ENVIRONMENT", "production")
+
+    class CacheWithWorker:
+        def ping(self):
+            return True
+
+        def ttl(self, key):
+            assert key == "ccrc:background-worker:heartbeat"
+            return 15
+
+    monkeypatch.setattr(main_module, "rate_limit_redis", CacheWithWorker())
 
     assert client.get("/api/v1/events").status_code == 426
     assert client.get("/api/v1/health").status_code == 200
@@ -2661,6 +2969,25 @@ def test_contact_rejects_invalid_and_gibberish_fields_without_storage():
     db = TestSession()
     try:
         assert db.query(ContactMessage).count() == 0
+    finally:
+        db.close()
+
+
+def test_contact_accepts_message_without_email_verification():
+    fields = {
+        "full_name": "Test Sender",
+        "email": "sender@example.edu",
+        "subject": "Question",
+        "message": "Please contact me about the society.",
+        "website": "",
+        "submit_token": main_module._make_contact_challenge(int(main_module.time.time()) - 4),
+    }
+    response = post_contact(fields)
+    assert response.status_code == 201, response.text
+    assert response.json()["data"]["status"] == "stored"
+    db = TestSession()
+    try:
+        assert db.query(ContactMessage).count() == 1
     finally:
         db.close()
 
@@ -3176,6 +3503,7 @@ def test_admin_routes_require_authentication_and_csrf():
     db.add(
         User(
             email="admin@example.edu",
+            login_id="admin",
             password_hash=PasswordHasher().hash("test-password-at-least-12"),
             role="administrator",
             role_id=admin_role.id,
@@ -3184,10 +3512,10 @@ def test_admin_routes_require_authentication_and_csrf():
     db.commit()
     db.close()
 
-    login = client.post(
+    login = complete_login(client.post(
         "/api/v1/auth/login",
-        json={"email": "admin@example.edu", "password": "test-password-at-least-12"},
-    )
+        json={"login_id": "admin", "password": "test-password-at-least-12"},
+    ))
     assert login.status_code == 200
     csrf_token = login.json()["data"]["csrf_token"]
     assert "httponly" in login.headers["set-cookie"].lower()
@@ -3231,7 +3559,7 @@ def test_password_reset_is_single_use_and_revokes_existing_sessions(monkeypatch)
     ).status_code == 400
     assert client.post(
         "/api/v1/auth/login",
-        json={"email": email, "password": "A-new-strong-password-2026!"},
+        json={"login_id": "admin", "password": "A-new-strong-password-2026!"},
     ).status_code == 200
 
 
@@ -3272,12 +3600,11 @@ def test_password_reset_rejects_expired_token(monkeypatch):
     assert response.status_code == 400
 
 
-def test_application_status_changes_require_csrf_and_write_history(monkeypatch):
+def test_application_status_changes_require_csrf_and_write_history():
     email = "student@example.edu"
-    token = verified_email_token(email, monkeypatch)
     application_response = client.post(
         "/api/v1/applications",
-        json={"full_name": "Test Applicant", "email": email, "verification_token": token, "privacy_agreement": True},
+        json={"full_name": "Test Applicant", "email": email, "privacy_agreement": True},
     )
     reference = application_response.json()["data"]["application_id"]
     db = TestSession()
@@ -3285,6 +3612,7 @@ def test_application_status_changes_require_csrf_and_write_history(monkeypatch):
     db.add(
         User(
             email="admin@example.edu",
+            login_id="admin",
             password_hash=PasswordHasher().hash("test-password-at-least-12"),
             role="administrator",
             role_id=admin_role.id,
@@ -3292,10 +3620,10 @@ def test_application_status_changes_require_csrf_and_write_history(monkeypatch):
     )
     db.commit()
     db.close()
-    login = client.post(
+    login = complete_login(client.post(
         "/api/v1/auth/login",
-        json={"email": "admin@example.edu", "password": "test-password-at-least-12"},
-    )
+        json={"login_id": "admin", "password": "test-password-at-least-12"},
+    ))
     csrf_token = login.json()["data"]["csrf_token"]
 
     denied = client.put(
@@ -3579,6 +3907,59 @@ def test_public_member_directory_defaults_to_active_bs_2083():
     assert client.get("/api/v1/member-years").json()["data"]["active_year"] == 2083
 
 
+def test_member_directory_email_saves_without_code_and_hides_unverified_addresses():
+    csrf_token = sign_in()
+    headers = {"X-CSRF-Token": csrf_token}
+    member_payload = {
+        "full_name": "Directory Member",
+        "position": "Coordinator",
+        "bs_year": 2082,
+        "email": "directory@example.edu",
+        "public_contact": True,
+    }
+    created = client.post(
+        "/api/v1/admin/members",
+        json=member_payload,
+        headers=headers,
+    )
+    assert created.status_code == 201
+    verified_at = created.json()["data"]["email_verified_at"]
+    assert verified_at is None
+
+    unchanged = client.put(
+        f"/api/v1/admin/members/{created.json()['data']['slug']}",
+        json={**member_payload, "position": "Advisor"},
+        headers=headers,
+    )
+    assert unchanged.status_code == 200
+    assert unchanged.json()["data"]["email_verified_at"] == verified_at
+
+    changed_payload = {**member_payload, "email": "new-directory@example.edu"}
+    changed = client.put(
+        f"/api/v1/admin/members/{created.json()['data']['slug']}",
+        json=changed_payload,
+        headers=headers,
+    )
+    assert changed.status_code == 200
+    assert changed.json()["data"]["email_verified_at"] is None
+
+    db = TestSession()
+    db.add(Member(
+        slug="legacy-unverified-member",
+        bs_year=2082,
+        full_name="Legacy Unverified Member",
+        position="Advisor",
+        email="legacy@example.edu",
+        public_contact=True,
+    ))
+    db.commit()
+    db.close()
+    public_members = client.get("/api/v1/members?bs_year=2082").json()["data"]
+    records = {member["full_name"]: member for member in public_members}
+    assert records["Directory Member"]["email"] is None
+    assert records["Legacy Unverified Member"]["email"] is None
+
+
 def test_member_can_move_to_another_year_and_duplicate_target_records_are_rejected():
     csrf_token = sign_in()
     created_year = client.post(
@@ -3647,6 +4028,7 @@ def test_member_year_csv_import_export_is_scoped_validated_and_rbac_protected():
     records = client.get("/api/v1/admin/members?bs_year=2084")
     assert records.status_code == 200
     assert records.json()["data"][0]["email"] == "csv-member@example.edu"
+    assert records.json()["data"][0]["email_verified_at"] is None
     assert client.get("/api/v1/members?bs_year=2084").json()["data"][0]["email"] is None
 
     exported = client.get("/api/v1/admin/member-years/2084/export.csv")
@@ -3738,10 +4120,9 @@ def test_reports_are_admin_only_and_export_database_records_as_xlsx_and_pdf(monk
     assert approved_event.status_code == 200
     admin_token = log_in_existing("admin2@example.edu")
     attendee_email = "report-attendee@example.edu"
-    attendee_token = verified_email_token(attendee_email, monkeypatch)
     registration = client.post(
         f"/api/v1/events/{event.json()['data']['slug']}/register",
-        json={"full_name": "Report Attendee", "email": attendee_email, "verification_token": attendee_token},
+        json={"full_name": "Report Attendee", "email": attendee_email},
     )
     assert registration.status_code == 201
 
@@ -3779,13 +4160,12 @@ def test_reports_are_admin_only_and_export_database_records_as_xlsx_and_pdf(monk
         report_workbook.close()
 
 
-def test_viewer_cannot_read_private_applications_messages_or_event_registrants(monkeypatch):
+def test_viewer_cannot_read_private_applications_messages_or_event_registrants():
     admin_csrf = sign_in()
     applicant_email = "private-applicant@example.edu"
-    applicant_token = verified_email_token(applicant_email, monkeypatch)
     application = client.post(
         "/api/v1/applications",
-        json={"full_name": "Private Applicant", "email": applicant_email, "verification_token": applicant_token, "privacy_agreement": True},
+        json={"full_name": "Private Applicant", "email": applicant_email, "privacy_agreement": True},
     )
     message = post_contact(
         json={
@@ -3829,13 +4209,11 @@ def test_viewer_cannot_read_private_applications_messages_or_event_registrants(m
     assert application.status_code == 201
     assert message.status_code == 201
     assert event.status_code == 201
-    assert member.status_code == 201
     event_slug = event.json()["data"]["slug"]
     attendee_email = "private-attendee@example.edu"
-    attendee_token = verified_email_token(attendee_email, monkeypatch)
     registration = client.post(
         f"/api/v1/events/{event_slug}/register",
-        json={"full_name": "Private Attendee", "email": attendee_email, "verification_token": attendee_token},
+        json={"full_name": "Private Attendee", "email": attendee_email},
     )
     assert registration.status_code == 201
 
@@ -4098,16 +4476,14 @@ def test_event_registration_hides_registered_events_and_admin_cancellation_resto
     assert public_event.json()["data"]["remaining_capacity"] == 1
 
     first_email = "one@example.edu"
-    first_token = verified_email_token(first_email, monkeypatch)
     first = client.post(
         f"/api/v1/events/{slug}/register",
-        json={"full_name": "First Attendee", "email": first_email, "verification_token": first_token},
+        json={"full_name": "First Attendee", "email": first_email},
     )
     second_email = "two@example.edu"
-    second_token = verified_email_token(second_email, monkeypatch)
     additional_registration = client.post(
         f"/api/v1/events/{slug}/register",
-        json={"full_name": "Second Attendee", "email": second_email, "verification_token": second_token},
+        json={"full_name": "Second Attendee", "email": second_email},
     )
     assert first.status_code == 201
     assert first.json()["data"]["reference_id"].startswith("EVT-")
@@ -4138,15 +4514,9 @@ def test_event_registration_hides_registered_events_and_admin_cancellation_resto
     assert restored_event.json()["data"]["remaining_capacity"] == 1
     assert f"/events/{slug}" in client.get("/sitemap.xml").text
 
-    db = TestSession()
-    verification = db.query(main_module.EmailVerification).filter_by(email=first_email).one()
-    verification.sent_at = datetime.now(timezone.utc) - timedelta(seconds=61)
-    db.commit()
-    db.close()
-    reactivation_token = verified_email_token(first_email, monkeypatch)
     reactivated = client.post(
         f"/api/v1/events/{slug}/register",
-        json={"full_name": "First Attendee", "email": first_email, "verification_token": reactivation_token},
+        json={"full_name": "First Attendee", "email": first_email},
     )
     assert reactivated.status_code == 201
     assert reactivated.json()["data"]["reference_id"] == reference
@@ -4360,8 +4730,7 @@ def test_permission_record_delete_protects_system_and_assigned_permissions():
     db.close()
 
 
-def test_custom_roles_enforce_grants_and_revoke_sessions_when_permissions_change(monkeypatch):
-    permit_test_email_domains(monkeypatch)
+def test_custom_roles_enforce_grants_and_revoke_sessions_when_permissions_change():
     super_csrf = sign_in(email="roles@example.edu", role="super_administrator")
     headers = {"X-CSRF-Token": super_csrf}
     listed = client.get("/api/v1/admin/roles")
@@ -4388,13 +4757,14 @@ def test_custom_roles_enforce_grants_and_revoke_sessions_when_permissions_change
     db.add(User(
         display_name="Custom Reader",
         email="reader@example.edu",
+        login_id="reader",
         password_hash=PasswordHasher().hash("test-password-at-least-12"),
         role=role_record.name,
         role_id=role_record.id,
     ))
     db.commit()
     db.close()
-    reader_login = client.post("/api/v1/auth/login", json={"email": "reader@example.edu", "password": "test-password-at-least-12"})
+    reader_login = complete_login(client.post("/api/v1/auth/login", json={"login_id": "reader", "password": "test-password-at-least-12"}))
     assert reader_login.status_code == 200
     assert reader_login.json()["data"]["user"]["permissions"] == ["members:read"]
     read_headers = {"X-CSRF-Token": reader_login.json()["data"]["csrf_token"]}
@@ -4419,7 +4789,7 @@ def test_custom_roles_enforce_grants_and_revoke_sessions_when_permissions_change
 
     # Existing sessions for the changed role are revoked; a fresh sign-in gets
     # the new grant and can perform the protected write.
-    reader_login = client.post("/api/v1/auth/login", json={"email": "reader@example.edu", "password": "test-password-at-least-12"})
+    reader_login = complete_login(client.post("/api/v1/auth/login", json={"login_id": "reader", "password": "test-password-at-least-12"}))
     assert reader_login.status_code == 200
     reader_headers = {"X-CSRF-Token": reader_login.json()["data"]["csrf_token"]}
     member = client.post(
