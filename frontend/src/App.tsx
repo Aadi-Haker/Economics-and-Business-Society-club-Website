@@ -464,7 +464,7 @@ function EventCard({ event, onRegister }: { event: EventItem; onRegister?: (even
   const image = safeMediaUrl(event.image_url);
   const isUpcoming = event.category === 'upcoming';
   const isLive = eventIsLive(event);
-  const canRegister = isUpcoming && event.registration_open && (event.remaining_capacity === null || event.remaining_capacity === undefined || event.remaining_capacity > 0);
+  const canRegister = (isUpcoming || isLive) && event.registration_open && (event.remaining_capacity === null || event.remaining_capacity === undefined || event.remaining_capacity > 0);
   const duration = eventDuration(event);
   const detailPath = `/events/${event.slug}`;
 
@@ -537,6 +537,9 @@ function EventRegistrationDialog({ event, onClose }: { event: EventItem; onClose
       <form onSubmit={submit}>
         <TextField name="full_name" label="Full name" required autoComplete="name" maxLength={120} minLength={2} />
         <TextField name="email" label="Email" type="email" required autoComplete="email" maxLength={254} />
+        <TextField name="class" label="Class" required maxLength={80} />
+        <TextField name="section" label="Section" required maxLength={80} />
+        <label className="field">Stream<select name="stream" required defaultValue=""><option value="" disabled>Select stream</option><option>Science</option><option>Management</option><option>Law</option><option>Humanities</option></select></label>
         <TextField name="phone" label="Phone (optional)" autoComplete="tel" maxLength={40} />
         <button className="button button-dark" type="submit" disabled={isSubmitting}>{isSubmitting ? 'Submitting…' : 'Submit registration'}</button>
         <FormMessage text={message} error={isError} />
@@ -561,7 +564,7 @@ function EventsPage() {
       </section>
       <section className="events-list-section" aria-labelledby="ongoing-events-heading">
         <h2 id="ongoing-events-heading">Ongoing Events</h2>
-        {ongoing.length ? <div className="event-showcase-grid">{ongoing.map((event) => <EventCard key={event.slug} event={event} />)}</div> : <p className="empty-state">There are no ongoing events right now.</p>}
+        {ongoing.length ? <div className="event-showcase-grid">{ongoing.map((event) => <EventCard key={event.slug} event={event} onRegister={setSelectedEvent} />)}</div> : <p className="empty-state">There are no ongoing events right now.</p>}
       </section>
       <section className="events-list-section past-events-section" aria-labelledby="past-events-heading">
         <h2 id="past-events-heading">Past Events</h2>
@@ -588,9 +591,9 @@ function EventDetailPage() {
   if (error) return <div className="page-wrap container"><LoadState error={error} /></div>;
   if (!event) return <div className="page-wrap container"><LoadState error="" /></div>;
 
-  const isUpcoming = event.category === 'upcoming';
-  const canRegister = isUpcoming && event.registration_open && (event.remaining_capacity === null || event.remaining_capacity === undefined || event.remaining_capacity > 0);
   const isLive = eventIsLive(event);
+  const isUpcoming = event.category === 'upcoming';
+  const canRegister = (isUpcoming || isLive) && event.registration_open && (event.remaining_capacity === null || event.remaining_capacity === undefined || event.remaining_capacity > 0);
   const banner = safeMediaUrl(event.image_url);
   const duration = eventDuration(event);
 
@@ -624,10 +627,10 @@ function EventDetailPage() {
         <h2 id="event-details-heading">Event Details</h2>
         <EventMetadata event={event} />
         {duration && <p className="event-duration">Duration: {duration}</p>}
-        {event.remaining_capacity !== null && event.remaining_capacity !== undefined && isUpcoming && <p className="event-capacity">{event.remaining_capacity} spaces remaining</p>}
+        {event.remaining_capacity !== null && event.remaining_capacity !== undefined && (isUpcoming || isLive) && <p className="event-capacity">{event.remaining_capacity} spaces remaining</p>}
         {canRegister
           ? <button className="event-register-button" type="button" onClick={() => setRegistrationOpen(true)}>Register Now<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7" /></svg></button>
-          : isUpcoming && <p className="event-registration-closed">{event.remaining_capacity === 0 ? 'Registration is full.' : 'Registration is currently closed.'}</p>}
+          : (isUpcoming || isLive) && <p className="event-registration-closed">{event.remaining_capacity === 0 ? 'Registration is full.' : 'Registration is currently closed.'}</p>}
       </aside>
     </div>
   </div>{registrationOpen && <EventRegistrationDialog event={event} onClose={() => setRegistrationOpen(false)} />}</main>;

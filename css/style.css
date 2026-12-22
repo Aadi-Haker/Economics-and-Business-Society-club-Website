@@ -1119,6 +1119,11 @@ body {
 }
 
 .standalone-registration-dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  margin: 0;
+  transform: translate(-50%, -50%);
   width: min(560px, calc(100vw - 32px));
   max-width: none;
   max-height: min(90vh, 760px);
@@ -1162,7 +1167,8 @@ body {
   font-weight: 650;
 }
 
-.standalone-registration-form input {
+.standalone-registration-form input,
+.standalone-registration-form select {
   width: 100%;
   min-height: 2.9rem;
   margin-bottom: 0.6rem;
@@ -1176,6 +1182,7 @@ body {
 }
 
 .standalone-registration-form input:focus-visible,
+.standalone-registration-form select:focus-visible,
 .standalone-registration-form button:focus-visible,
 .standalone-event-card button:focus-visible,
 .standalone-event-back:focus-visible {

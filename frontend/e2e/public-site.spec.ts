@@ -181,13 +181,14 @@ test('events page keeps upcoming and past cards and registers for the selected e
       pagination: { offset: 0, limit: 100, total: 3 },
     }),
   }));
-  let registrationPayload: Record<string, unknown> | undefined;
-  await page.route('**/api/v1/events/summer-workshop/register', async route => {
-    registrationPayload = route.request().postDataJSON() as Record<string, unknown>;
+  const registrationPayloads: Record<string, Record<string, unknown>> = {};
+  await page.route(url => /\/api\/v1\/events\/[^/]+\/register$/.test(url.pathname), async route => {
+    const slug = new URL(route.request().url()).pathname.split('/').slice(-2)[0];
+    registrationPayloads[slug] = route.request().postDataJSON() as Record<string, unknown>;
     return route.fulfill({
       status: 201,
       contentType: 'application/json',
-      body: JSON.stringify({ data: { reference_id: 'REG-workshop-123' } }),
+      body: JSON.stringify({ data: { reference_id: `REG-${slug}-123` } }),
     });
   });
 
@@ -203,7 +204,7 @@ test('events page keeps upcoming and past cards and registers for the selected e
   const ongoingCard = page.locator('.event-showcase-card').filter({ hasText: 'Current Workshop' });
   await expect(ongoingCard.locator('.event-status-badge')).toHaveText('LIVE');
   await expect(ongoingCard.locator('.event-tags')).toContainText('Ongoing event');
-  await expect(ongoingCard.getByRole('button', { name: 'Register Now' })).toHaveCount(0);
+  await expect(ongoingCard.getByRole('button', { name: 'Register Now' })).toHaveCount(1);
   const upcomingCard = page.locator('.event-showcase-card').filter({ hasText: 'Summer Business Workshop' });
   await expect(upcomingCard.locator('.event-tags')).toContainText('Registration open');
   await expect(upcomingCard.locator('.event-metadata')).toContainText('2030-7-21');
@@ -211,17 +212,54 @@ test('events page keeps upcoming and past cards and registers for the selected e
   await expect(upcomingCard.locator('.event-metadata')).toContainText('Online');
   await expect(upcomingCard.locator('.event-duration')).toContainText('6 days');
   await expect(page.getByRole('link', { name: 'View details for Summer Business Workshop' })).toHaveAttribute('href', '/events/summer-workshop');
-  await page.getByRole('button', { name: 'Register Now' }).click();
+  await ongoingCard.getByRole('button', { name: 'Register Now' }).click();
+  const ongoingDialog = page.getByRole('dialog', { name: 'Register for Current Workshop' });
+  await expect(ongoingDialog).toBeVisible();
+  const desktopDialogCenter = await ongoingDialog.evaluate(dialog => {
+    const bounds = dialog.getBoundingClientRect();
+    return { x: (bounds.left + bounds.right) / 2 / window.innerWidth, y: (bounds.top + bounds.bottom) / 2 / window.innerHeight };
+  });
+  expect(desktopDialogCenter.x).toBeCloseTo(0.5, 1);
+  expect(desktopDialogCenter.y).toBeCloseTo(0.5, 1);
+  await ongoingDialog.getByLabel('Full name').fill('Current Workshop Attendee');
+  await ongoingDialog.getByLabel('Email', { exact: true }).fill('current@example.edu');
+  await ongoingDialog.getByLabel('Class').fill('12');
+  await ongoingDialog.getByLabel('Section').fill('A');
+  const ongoingStream = ongoingDialog.getByLabel('Stream');
+  await expect(ongoingStream.locator('option')).toHaveText(['Select stream', 'Science', 'Management', 'Law', 'Humanities']);
+  await ongoingStream.selectOption('Science');
+  await expect(ongoingDialog.getByRole('button', { name: 'Send verification code' })).toHaveCount(0);
+  await expect(ongoingDialog.getByLabel('Six-digit email code')).toHaveCount(0);
+  await ongoingDialog.getByRole('button', { name: 'Submit registration' }).click();
+  await expect(ongoingDialog.getByText(/REG-current-workshop-123/)).toBeVisible();
+  expect(registrationPayloads['current-workshop']).toMatchObject({
+    full_name: 'Current Workshop Attendee', email: 'current@example.edu', class: '12', section: 'A', stream: 'Science',
+  });
+  expect(registrationPayloads['current-workshop']).not.toHaveProperty('verification_token');
+  await ongoingDialog.getByRole('button', { name: 'Close registration form' }).click();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await upcomingCard.getByRole('button', { name: 'Register Now' }).click();
   const registrationDialog = page.getByRole('dialog', { name: 'Register for Summer Business Workshop' });
   await expect(registrationDialog).toBeVisible();
+  const mobileDialog = await registrationDialog.boundingBox();
+  expect(mobileDialog).not.toBeNull();
+  expect(Math.abs((mobileDialog!.x + mobileDialog!.width / 2) - 195)).toBeLessThan(2);
+  expect(mobileDialog!.x).toBeGreaterThanOrEqual(15);
+  expect(mobileDialog!.x + mobileDialog!.width).toBeLessThanOrEqual(375);
   await registrationDialog.getByLabel('Full name').fill('Workshop Attendee');
   await registrationDialog.getByLabel('Email', { exact: true }).fill('workshop@example.edu');
+  await registrationDialog.getByLabel('Class').fill('12');
+  await registrationDialog.getByLabel('Section').fill('B');
+  await registrationDialog.getByLabel('Stream').selectOption('Management');
   await expect(registrationDialog.getByRole('button', { name: 'Send verification code' })).toHaveCount(0);
   await expect(registrationDialog.getByLabel('Six-digit email code')).toHaveCount(0);
   await registrationDialog.getByRole('button', { name: 'Submit registration' }).click();
-  await expect(registrationDialog.getByText(/REG-workshop-123/)).toBeVisible();
-  expect(registrationPayload).toMatchObject({ full_name: 'Workshop Attendee', email: 'workshop@example.edu' });
-  expect(registrationPayload).not.toHaveProperty('verification_token');
+  await expect(registrationDialog.getByText(/REG-summer-workshop-123/)).toBeVisible();
+  expect(registrationPayloads['summer-workshop']).toMatchObject({
+    full_name: 'Workshop Attendee', email: 'workshop@example.edu', class: '12', section: 'B', stream: 'Management',
+  });
+  expect(registrationPayloads['summer-workshop']).not.toHaveProperty('verification_token');
 });
 
 test('public settings are reflected in the deployed React site', async ({ page }) => {
@@ -524,6 +562,7 @@ test('standalone event cards open details and the selected event registration fo
   await page.route('https://fonts.gstatic.com/**', route => route.abort());
   await page.addInitScript(() => {
     const originalFetch = window.fetch.bind(window);
+    const registrationPayloads: Record<string, unknown> = {};
     const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
       status,
       headers: { 'Content-Type': 'application/json' },
@@ -548,9 +587,12 @@ test('standalone event cards open details and the selected event registration fo
     ];
     window.fetch = async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof Request ? input.url : input.href;
-      if (url.includes('/api/v1/events/summer-workshop/register')) return reply({ data: { reference_id: 'REG-standalone-123' } }, 201);
-      if (url.includes('/api/v1/auth/email-otp/request')) return reply({ data: { message: 'If this address can be registered, a verification code will be sent.' } });
-      if (url.includes('/api/v1/auth/email-otp/verify')) return reply({ data: { verification_token: `verified-grant-${'a'.repeat(48)}`, message: 'Email verified.' } });
+      if (/\/api\/v1\/events\/[^/]+\/register$/.test(new URL(url, window.location.origin).pathname)) {
+        const slug = new URL(url, window.location.origin).pathname.split('/').slice(-2)[0];
+        registrationPayloads[slug] = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
+        document.documentElement.dataset.registrationPayloads = JSON.stringify(registrationPayloads);
+        return reply({ data: { reference_id: `REG-${slug}-123` } }, 201);
+      }
       if (url.includes('/api/v1/events?')) return reply({ data: events, pagination: { offset: 0, limit: 100, total: events.length } });
       if (url.includes('/api/v1/members?')) return reply({ data: [], pagination: { offset: 0, limit: 100, total: 0 } });
       if (url.includes('/api/v1/gallery/categories')) return reply({ data: [] });
@@ -584,7 +626,22 @@ test('standalone event cards open details and the selected event registration fo
   const ongoingCard = page.locator('.standalone-event-card').filter({ hasText: 'Current Workshop' });
   await expect(ongoingCard.locator('.standalone-event-status')).toHaveText('Ongoing');
   await expect(ongoingCard.locator('.standalone-event-tags')).toContainText('Ongoing event');
-  await expect(ongoingCard.getByRole('button', { name: 'Register Now' })).toHaveCount(0);
+  await expect(ongoingCard.getByRole('button', { name: 'Register Now' })).toHaveCount(1);
+  await ongoingCard.getByRole('button', { name: 'Register Now' }).click();
+  let registrationDialog = page.getByRole('dialog', { name: 'Register for Current Workshop' });
+  await expect(registrationDialog).toBeVisible();
+  await registrationDialog.getByLabel('Full name').fill('Current Workshop Attendee');
+  await registrationDialog.getByLabel('Email').fill('current@example.edu');
+  await registrationDialog.getByLabel('Class').fill('12');
+  await registrationDialog.getByLabel('Section').fill('A');
+  await registrationDialog.getByLabel('Stream').selectOption('Law');
+  await registrationDialog.getByRole('button', { name: 'Submit registration' }).click();
+  await expect(registrationDialog.getByText(/REG-current-workshop-123/)).toBeVisible();
+  const ongoingPayloads = JSON.parse((await page.locator('html').getAttribute('data-registration-payloads')) || '{}');
+  expect(ongoingPayloads['current-workshop']).toMatchObject({
+    full_name: 'Current Workshop Attendee', email: 'current@example.edu', class: '12', section: 'A', stream: 'Law',
+  });
+  await page.locator('#event-registration-close').click();
   await page.locator('[data-event-filter="ongoing"]').click();
   await expect(page.locator('#events-grid .standalone-event-card')).toHaveCount(1);
   await expect(page.locator('#events-grid')).toContainText('Current Workshop');
@@ -643,9 +700,15 @@ test('standalone event cards open details and the selected event registration fo
   await expect(pastCard.locator('.standalone-event-status')).toHaveCSS('background-color', 'rgba(15, 23, 42, 0.82)');
   await expect(pastCard.locator('.standalone-event-tags')).toHaveCount(0);
 
+  await page.setViewportSize({ width: 390, height: 844 });
   await upcomingCard.getByRole('button', { name: 'Register Now' }).click();
-  let registrationDialog = page.getByRole('dialog', { name: 'Register for Summer Business Workshop' });
+  registrationDialog = page.getByRole('dialog', { name: 'Register for Summer Business Workshop' });
   await expect(registrationDialog).toBeVisible();
+  const mobileDialogBounds = await registrationDialog.boundingBox();
+  expect(mobileDialogBounds).not.toBeNull();
+  expect(Math.abs((mobileDialogBounds!.x + mobileDialogBounds!.width / 2) - 195)).toBeLessThan(2);
+  expect(mobileDialogBounds!.x).toBeGreaterThanOrEqual(15);
+  expect(mobileDialogBounds!.x + mobileDialogBounds!.width).toBeLessThanOrEqual(375);
   await registrationDialog.getByRole('button', { name: 'Close event registration' }).click();
 
   await upcomingCard.getByRole('button', { name: 'Summer Business Workshop', exact: true }).click();
@@ -664,7 +727,19 @@ test('standalone event cards open details and the selected event registration fo
   registrationDialog = page.getByRole('dialog', { name: 'Register for Summer Business Workshop' });
   await registrationDialog.getByLabel('Full name').fill('Standalone Attendee');
   await registrationDialog.locator('#event-registration-email').fill('standalone@example.edu');
+  await registrationDialog.getByLabel('Class').fill('11');
+  await registrationDialog.getByLabel('Section').fill('B');
+  await registrationDialog.getByLabel('Stream').selectOption('Humanities');
+  await expect(registrationDialog.getByRole('button', { name: 'Send verification code' })).toHaveCount(0);
+  await expect(registrationDialog.getByLabel('Six-digit email code')).toHaveCount(0);
   await expect(registrationDialog.getByRole('button', { name: 'Submit registration' })).toBeVisible();
+  await registrationDialog.getByRole('button', { name: 'Submit registration' }).click();
+  await expect(registrationDialog.getByText(/REG-summer-workshop-123/)).toBeVisible();
+  const registrationPayloads = JSON.parse((await page.locator('html').getAttribute('data-registration-payloads')) || '{}');
+  expect(registrationPayloads['summer-workshop']).toMatchObject({
+    full_name: 'Standalone Attendee', email: 'standalone@example.edu', class: '11', section: 'B', stream: 'Humanities',
+  });
+  expect(registrationPayloads['summer-workshop']).not.toHaveProperty('verification_token');
 });
 
 test('React event detail loads paginated photos and video media', async ({ page }) => {

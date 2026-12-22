@@ -97,8 +97,6 @@ async function openDashboard(
     let data: unknown = [];
     let pagination: { total: number; offset: number; limit: number } | undefined;
     if (path === '/api/v1/auth/csrf') data = { csrf_token: 'test-csrf' };
-    else if (path === '/api/v1/auth/email-otp/request') data = { message: 'A verification code was sent.' };
-    else if (path === '/api/v1/auth/email-otp/verify') data = { verification_token: `test-email-verification-grant-${'a'.repeat(48)}` };
     else if (path === '/api/v1/auth/login') {
       if (loginRetryAfter) {
         await route.fulfill({
@@ -267,7 +265,6 @@ async function openDashboard(
       data = { key: 'site_name', deleted: true };
     } else if (path === '/api/v1/admin/settings' && request.method() === 'PUT') {
       const payload = request.postDataJSON() as Record<string, unknown>;
-      delete payload.contact_email_verification_token;
       Object.assign(siteSettings, payload);
       data = siteSettings;
     } else if (path === '/api/v1/admin/settings') data = siteSettings;
@@ -767,18 +764,15 @@ test('super administrator can update public website settings', async ({ page }) 
   await expect(page.getByLabel('Website name')).toHaveValue('Economics And Business Society');
   await page.getByLabel('Website name').fill('CCRC Economics Society');
   await settingsForm.getByLabel('Public contact email').fill('hello@example.edu');
-  await settingsForm.getByRole('button', { name: 'Send verification code' }).click();
-  await expect(settingsForm.getByLabel('Six-digit email code')).toBeEnabled();
-  await settingsForm.getByLabel('Six-digit email code').fill('246810');
-  await settingsForm.getByRole('button', { name: 'Verify code' }).click();
-  await expect(settingsForm.getByText('Email ownership verified. Save to apply the change.')).toBeVisible();
+  await expect(settingsForm.getByRole('button', { name: 'Send verification code' })).toHaveCount(0);
+  await expect(settingsForm.getByLabel('Six-digit email code')).toHaveCount(0);
   await page.getByLabel('Primary brand color').fill('#243f73');
   await page.getByLabel('Accent brand color').fill('#b27d1f');
   await page.getByRole('button', { name: 'Save website settings' }).click();
   await expect(page.locator('#settings-message')).toContainText('Website settings saved');
   expect(siteSettings.site_name).toBe('CCRC Economics Society');
   expect(siteSettings.contact_email).toBe('hello@example.edu');
-  expect(settingsRequests.at(-1)).toHaveProperty('contact_email_verification_token', `test-email-verification-grant-${'a'.repeat(48)}`);
+  expect(settingsRequests.at(-1)).not.toHaveProperty('contact_email_verification_token');
   expect(siteSettings).not.toHaveProperty('contact_email_verification_token');
   expect(siteSettings.primary_color).toBe('#243f73');
   expect(siteSettings.accent_color).toBe('#b27d1f');

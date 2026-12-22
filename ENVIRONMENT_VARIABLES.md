@@ -8,7 +8,7 @@
 - `ALLOWED_HOSTS`: comma-separated trusted host names/IP addresses.
 - `PUBLIC_BASE_URL`: externally accessible HTTPS base URL in production; local development may use HTTP.
 - `REDIS_URL`: shared production rate-limit backend.
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`: required in production for public verification codes, account recovery links, and email notifications; missing delivery does not block administrator password login. `EMAIL_FROM` remains a compatibility fallback for the sender.
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`: required in production for member account-verification links, account recovery links, and email notifications; missing delivery does not block administrator password login. `EMAIL_FROM` remains a compatibility fallback for the sender.
 
 ## Optional values
 

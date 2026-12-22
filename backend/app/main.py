@@ -4337,7 +4337,8 @@ def register_for_event(
     )
     if registered_attendee is not None:
         raise HTTPException(status_code=404, detail="Event not found")
-    if not event.registration_open or _as_utc(event.starts_at) < now:
+    event_end = _as_utc(event.ends_at or event.starts_at)
+    if not event.registration_open or event_end < now:
         raise HTTPException(status_code=409, detail="Registration is not open for this event")
 
     email = str(payload.email).lower()
@@ -4357,6 +4358,9 @@ def register_for_event(
 
     if registration:
         registration.full_name = payload.full_name
+        registration.class_name = payload.class_name
+        registration.section = payload.section
+        registration.stream = payload.stream
         registration.phone = payload.phone
         registration.status = "registered"
         reference = registration.reference_id
@@ -4367,6 +4371,9 @@ def register_for_event(
             event_id=event.id,
             full_name=payload.full_name,
             email=email,
+            class_name=payload.class_name,
+            section=payload.section,
+            stream=payload.stream,
             phone=payload.phone,
         )
         db.add(registration)

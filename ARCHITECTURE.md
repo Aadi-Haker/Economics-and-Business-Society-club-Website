@@ -23,7 +23,7 @@ Staff routes require password authentication, server-side sessions, role checks,
 
 ## Data and authorization
 
-The schema includes users and verified-email timestamps, sessions with a legacy administrator-email-OTP compatibility field, email-verification grants, preserved historical OTP/MFA tables, roles, permissions, members with ownership status, applications/history, categorized and schedulable events/registrations, gallery/categories, announcements, support tickets, messages, notifications, activity logs, settings, and password reset tokens. Authorization reads the seeded role/permission tables and applies backend permission checks.
+The schema includes users and verified-email timestamps, sessions, roles, permissions, members with directory-privacy status, applications/history, categorized and schedulable events/registrations, gallery/categories, announcements, support tickets, messages, notifications, activity logs, settings, and password reset tokens. Historical numeric-code/MFA tables and session columns remain in migration-managed databases but are not mapped or used by the current application. Authorization reads the seeded role/permission tables and applies backend permission checks.
 
 ## Runtime controls and capacity boundaries
 

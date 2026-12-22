@@ -162,7 +162,7 @@ def test_membership_application_and_event_registration_do_not_require_email_code
     event_email = "attendee@example.edu"
     event_registration = client.post(
         "/api/v1/events/email-verification-event/register",
-        json={"full_name": "Event Attendee", "email": event_email},
+        json={"full_name": "Event Attendee", "email": event_email, "class": "12", "section": "A", "stream": "Science"},
     )
     assert event_registration.status_code == 201
     assert event_registration.json()["data"]["status"] == "registered"
@@ -420,6 +420,9 @@ def test_email_code_endpoints_are_removed():
 def test_event_registration_schema_has_no_verification_token():
     schema = client.get("/openapi.json").json()["components"]["schemas"]["EventRegistrationCreate"]
     assert "verification_token" not in schema["properties"]
+    assert {"class", "section", "stream"}.issubset(schema["properties"])
+    assert {"class", "section", "stream"}.issubset(schema["required"])
+    assert schema["properties"]["stream"]["enum"] == ["Science", "Management", "Law", "Humanities"]
 
 
 def test_contact_email_validation_uses_safe_dns_fallback(monkeypatch):
@@ -1301,7 +1304,7 @@ def test_alembic_migrates_a_fresh_database_and_seeds_rbac(tmp_path):
     assert result.returncode == 0, result.stderr
     connection = sqlite3.connect(database)
     try:
-        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0031_event_categories_and_scheduling"
+        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0032_event_registration"
         feature_tables = {
             "api_token_sessions", "account_verification_links", "short_urls", "short_url_clicks",
             "chat_conversations", "chat_participants", "chat_messages", "chat_socket_tickets",
@@ -1314,6 +1317,8 @@ def test_alembic_migrates_a_fresh_database_and_seeds_rbac(tmp_path):
         assert connection.execute("select 1 from sqlite_master where type = 'table' and name = 'email_verifications'").fetchone()
         event_columns = {column[1] for column in connection.execute("pragma table_info(events)")}
         assert {"event_category", "scheduled_at"}.issubset(event_columns)
+        registration_columns = {column[1] for column in connection.execute("pragma table_info(event_registrations)")}
+        assert {"class_name", "section", "stream"}.issubset(registration_columns)
         event_indexes = {index[1] for index in connection.execute("pragma index_list(events)")}
         assert "ix_events_scheduled_at" in event_indexes
         assert connection.execute("select count(*) from roles").fetchone()[0] == 8
@@ -1442,7 +1447,7 @@ def test_email_verification_migrations_preserve_existing_users_sessions_and_memb
 
     connection = sqlite3.connect(database)
     try:
-        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0031_event_categories_and_scheduling"
+        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0032_event_registration"
         assert connection.execute("select email_otp_verified from admin_sessions").fetchone()[0] == 0
         assert connection.execute("select email, email_verified_at from users where login_id = 'existing-admin'").fetchone() == (
             "admin@example.edu", "2025-01-02 03:04:05",
@@ -1492,7 +1497,7 @@ def test_upgrade_restores_missing_password_reset_tokens_table_at_latest_revision
     connection = sqlite3.connect(database)
     try:
         assert connection.execute("select version_num from alembic_version").fetchone()[0] == (
-            "0031_event_categories_and_scheduling"
+            "0032_event_registration"
         )
         assert connection.execute(
             "select name from sqlite_master where type='table' and name='password_reset_tokens'"
@@ -1536,7 +1541,7 @@ def test_upgrade_handles_database_at_missing_0018_revision(tmp_path):
     connection = sqlite3.connect(database)
     try:
         columns = {column[1] for column in connection.execute("pragma table_info(users)")}
-        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0031_event_categories_and_scheduling"
+        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0032_event_registration"
         assert {"display_name", "login_id", "must_change_password"}.issubset(columns)
         assert "uq_users_login_id_ci" in {
             index[1]
@@ -1579,7 +1584,7 @@ def test_login_id_migration_accepts_existing_sqlite_expression_index(tmp_path):
     assert result.returncode == 0, result.stderr
     connection = sqlite3.connect(database)
     try:
-        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0031_event_categories_and_scheduling"
+        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0032_event_registration"
         assert "uq_users_login_id_ci" in {
             index[1]
             for index in connection.execute("pragma index_list(users)")
@@ -1624,7 +1629,7 @@ def test_login_id_migration_adds_missing_nullable_column(tmp_path):
         }
         assert "login_id" in columns
         assert "uq_users_login_id_ci" in unique_indexes
-        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0031_event_categories_and_scheduling"
+        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0032_event_registration"
     finally:
         connection.close()
 
@@ -1780,7 +1785,7 @@ def test_member_year_migration_upgrades_a_legacy_0015_database(tmp_path):
         assert connection.execute("select bs_year from members where slug = ?", ("legacy-committee-member",)).fetchone() == (2082,)
         assert connection.execute("select bs_year, is_active from member_years order by bs_year").fetchall() == [(2082, 0), (2083, 1)]
         assert connection.execute("select dflt_value from pragma_table_info('members') where name = 'bs_year'").fetchone()[0] == "'2083'"
-        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0031_event_categories_and_scheduling"
+        assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0032_event_registration"
     finally:
         connection.close()
 
@@ -4122,7 +4127,7 @@ def test_reports_are_admin_only_and_export_database_records_as_xlsx_and_pdf(monk
     attendee_email = "report-attendee@example.edu"
     registration = client.post(
         f"/api/v1/events/{event.json()['data']['slug']}/register",
-        json={"full_name": "Report Attendee", "email": attendee_email},
+        json={"full_name": "Report Attendee", "email": attendee_email, "class": "12", "section": "A", "stream": "Science"},
     )
     assert registration.status_code == 201
 
@@ -4213,7 +4218,7 @@ def test_viewer_cannot_read_private_applications_messages_or_event_registrants()
     attendee_email = "private-attendee@example.edu"
     registration = client.post(
         f"/api/v1/events/{event_slug}/register",
-        json={"full_name": "Private Attendee", "email": attendee_email},
+        json={"full_name": "Private Attendee", "email": attendee_email, "class": "12", "section": "B", "stream": "Management"},
     )
     assert registration.status_code == 201
 
@@ -4478,12 +4483,12 @@ def test_event_registration_hides_registered_events_and_admin_cancellation_resto
     first_email = "one@example.edu"
     first = client.post(
         f"/api/v1/events/{slug}/register",
-        json={"full_name": "First Attendee", "email": first_email},
+        json={"full_name": "First Attendee", "email": first_email, "class": "12", "section": "A", "stream": "Science"},
     )
     second_email = "two@example.edu"
     additional_registration = client.post(
         f"/api/v1/events/{slug}/register",
-        json={"full_name": "Second Attendee", "email": second_email},
+        json={"full_name": "Second Attendee", "email": second_email, "class": "12", "section": "B", "stream": "Management"},
     )
     assert first.status_code == 201
     assert first.json()["data"]["reference_id"].startswith("EVT-")
@@ -4516,12 +4521,78 @@ def test_event_registration_hides_registered_events_and_admin_cancellation_resto
 
     reactivated = client.post(
         f"/api/v1/events/{slug}/register",
-        json={"full_name": "First Attendee", "email": first_email},
+        json={"full_name": "First Attendee", "email": first_email, "class": "12", "section": "A", "stream": "Science"},
     )
     assert reactivated.status_code == 201
     assert reactivated.json()["data"]["reference_id"] == reference
     assert client.get(f"/api/v1/events/{slug}").status_code == 404
     assert f"/events/{slug}" not in client.get("/sitemap.xml").text
+
+
+def test_ongoing_event_registration_saves_class_section_and_stream():
+    csrf_token = sign_in()
+    now = datetime.now(timezone.utc)
+    event_response = client.post(
+        "/api/v1/admin/events",
+        json={
+            "title": "Ongoing Workshop Registration",
+            "description": "Registration remains open while the event is in progress.",
+            "starts_at": (now - timedelta(hours=1)).isoformat(),
+            "ends_at": (now + timedelta(hours=1)).isoformat(),
+            "location": "Campus Hall",
+            "registration_open": True,
+            "status": "published",
+        },
+        headers={"X-CSRF-Token": csrf_token},
+    )
+    assert event_response.status_code == 201
+    slug = event_response.json()["data"]["slug"]
+    board_csrf = sign_in(email="ongoing-registration-board@example.edu", role="bod_member")
+    approved_event = client.post(
+        f"/api/v1/admin/events/{slug}/approval",
+        json={"decision": "approved"},
+        headers={"X-CSRF-Token": board_csrf},
+    )
+    assert approved_event.status_code == 200
+    log_in_existing("admin@example.edu")
+
+    missing_details = client.post(
+        f"/api/v1/events/{slug}/register",
+        json={"full_name": "Ongoing Attendee", "email": "missing-details@example.edu"},
+    )
+    assert missing_details.status_code == 422
+    invalid_stream = client.post(
+        f"/api/v1/events/{slug}/register",
+        json={
+            "full_name": "Ongoing Attendee",
+            "email": "invalid-stream@example.edu",
+            "class": "12",
+            "section": "A",
+            "stream": "Arts",
+        },
+    )
+    assert invalid_stream.status_code == 422
+
+    response = client.post(
+        f"/api/v1/events/{slug}/register",
+        json={
+            "full_name": "Ongoing Attendee",
+            "email": "ongoing-attendee@example.edu",
+            "class": "12",
+            "section": "A",
+            "stream": "Science",
+        },
+    )
+
+    assert response.status_code == 201
+    db = TestSession()
+    try:
+        registration = db.query(EventRegistration).filter_by(reference_id=response.json()["data"]["reference_id"]).one()
+        assert registration.class_name == "12"
+        assert registration.section == "A"
+        assert registration.stream == "Science"
+    finally:
+        db.close()
 
 
 def test_event_editor_can_manage_events_but_viewer_cannot_change_them():

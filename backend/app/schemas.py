@@ -601,6 +601,9 @@ class EventCreate(BaseModel):
 class EventRegistrationCreate(BaseModel):
     full_name: str = Field(min_length=2, max_length=120)
     email: NormalizedEmail
+    class_name: str = Field(alias="class", min_length=1, max_length=80)
+    section: str = Field(min_length=1, max_length=80)
+    stream: Literal["Science", "Management", "Law", "Humanities"]
     phone: str | None = Field(default=None, max_length=40)
 
     @field_validator("full_name", "phone")
@@ -610,6 +613,14 @@ class EventRegistrationCreate(BaseModel):
             return value
         value = value.strip()
         return value or None
+
+    @field_validator("class_name", "section")
+    @classmethod
+    def require_registration_group(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("This field cannot be empty")
+        return value
 
 
 class EventRegistrationStatusUpdate(BaseModel):

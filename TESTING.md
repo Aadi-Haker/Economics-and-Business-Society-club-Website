@@ -8,7 +8,7 @@ Install the pinned dependencies and run from the project root:
 .\.venv312\Scripts\python.exe -m pytest backend\tests -q
 ```
 
-The API suite uses an isolated in-memory SQLite database. It covers application/contact persistence and validation, reference IDs and status tracking, User ID-only staff authentication, malformed Argon2 hashes, session ownership and revocation, CSRF, role restrictions, Super Administrator account creation/password management/auditing, disabled public signup and lower-role password changes, member/event/gallery/announcement/site-content operations, scheduled publication and event categorization, registration capacity and duplicates, file-upload validation, PDF/XLSX reports, real dashboard metrics, sitemap/robots, worker/database readiness, and migration behavior. The suite has no active TOTP enrollment or recovery-code tests; regressions verify password-only admin login, reject recovery-email login for staff, and accept existing sessions with legacy email-OTP flags unset. Historical MFA tables remain covered by migration-preservation checks.
+The API suite uses an isolated in-memory SQLite database. It covers application/contact persistence and validation, reference IDs and status tracking, User ID-only staff authentication, malformed Argon2 hashes, session ownership and revocation, CSRF, role restrictions, Super Administrator account creation/password management/auditing, disabled public signup and lower-role password changes, member/event/gallery/announcement/site-content operations, scheduled publication and event categorization, registration capacity and duplicates, file-upload validation, PDF/XLSX reports, real dashboard metrics, sitemap/robots, worker/database readiness, and migration behavior. Regression tests verify password-only Admin login, removed numeric-code endpoints and submission grants, reject recovery-email login for staff, and preserve the separate member email-verification-link flow. Historical MFA/code tables remain covered by migration-preservation checks.
 
 ## Frontend build and browser tests
 
@@ -22,7 +22,7 @@ npm run build
 npm run test:e2e
 ```
 
-`npm run build` runs TypeScript checking and builds the public React site plus the Recharts admin dashboard. Playwright starts Vite automatically and covers public navigation, the 50-entry technology directory, membership/contact submission, event category and registration flows, mobile navigation, admin inbox/account/content workflows, User ID account creation and password changes, the database-backed Super Admin overview, session revocation, retry behavior, and role-scoped workflows. Browser tests stub most API responses; backend tests separately verify database writes and validation. Administrator login has no email-code step; there is no current staff TOTP UI or flow.
+`npm run build` runs TypeScript checking and builds the public React site plus the Recharts admin dashboard. Playwright starts Vite automatically and covers public navigation, the 50-entry technology directory, membership/contact submission, code-free event registration, mobile navigation, admin inbox/account/content workflows, User ID account creation and password changes, the database-backed Super Admin overview, session revocation, retry behavior, and role-scoped workflows. Browser tests stub most API responses; backend tests separately verify database writes and validation. There is no numeric email-code UI or flow; there is no current staff TOTP UI or flow.
 
 ## Historical local validation
 

@@ -163,7 +163,7 @@ function renderEvents(filter = 'all') {
     const isUpcoming = ev.category === 'upcoming';
     const isOngoing = ev.category === 'ongoing';
     const hasCapacity = ev.remaining_capacity === undefined || ev.remaining_capacity === null || ev.remaining_capacity > 0;
-    const canRegister = isUpcoming && ev.registration_open && hasCapacity;
+    const canRegister = (isUpcoming || isOngoing) && ev.registration_open && hasCapacity;
     return `
     <article class="standalone-event-card bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden hover:shadow-md transition flex flex-col">
       <div class="standalone-event-card-banner">
@@ -238,7 +238,7 @@ function renderEventDetail(eventSlug) {
   const upcoming = event.category === 'upcoming';
   const ongoing = event.category === 'ongoing';
   const hasCapacity = event.remaining_capacity === undefined || event.remaining_capacity === null || event.remaining_capacity > 0;
-  const canRegister = upcoming && event.registration_open && hasCapacity;
+  const canRegister = (upcoming || ongoing) && event.registration_open && hasCapacity;
   const eventMedia = getEventGallery(event);
   content.innerHTML = `
     <div class="standalone-event-detail-container">
@@ -858,6 +858,9 @@ async function handleEventRegistration(e, eventSlug) {
     const result = await submitJson(`/api/v1/events/${encodeURIComponent(eventSlug)}/register`, {
       full_name: form.elements.full_name.value,
       email: form.elements.email.value,
+      class: form.elements.class.value.trim(),
+      section: form.elements.section.value.trim(),
+      stream: form.elements.stream.value,
       phone: form.elements.phone.value || null
     });
     message.textContent = `Registration confirmed. Your reference is ${result.data.reference_id}.`;
