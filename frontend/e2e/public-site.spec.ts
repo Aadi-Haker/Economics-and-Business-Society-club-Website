@@ -1,24 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Locator, type Page } from '@playwright/test';
-
-async function mockEmailVerification(page: Page) {
-  await page.route('**/api/v1/auth/email-otp/request', route => route.fulfill({
-    status: 200, contentType: 'application/json', body: JSON.stringify({ data: { message: 'If this address can be registered, a verification code will be sent.' } }),
-  }));
-  await page.route('**/api/v1/auth/email-otp/verify', route => route.fulfill({
-    status: 200, contentType: 'application/json', body: JSON.stringify({ data: { verification_token: 'verified-grant-' + 'a'.repeat(48), message: 'Email verified.' } }),
-  }));
-}
-
-async function verifyEmailInForm(form: Locator) {
-  await form.getByRole('button', { name: 'Send verification code' }).click();
-  const codeInput = form.locator('[data-email-code], input[autocomplete="one-time-code"]');
-  await expect(codeInput).toBeEnabled();
-  await codeInput.fill('123456');
-  await expect(form.getByRole('button', { name: 'Verify code' })).toBeEnabled();
-  await form.getByRole('button', { name: 'Verify code' }).click();
-  await expect(form.getByText('Email verified. You can now submit the form.')).toBeVisible();
-}
+import { expect, test } from '@playwright/test';
 
 test('homepage and public navigation load', async ({ page }) => {
   await page.goto('/');
@@ -174,7 +155,6 @@ test('homepage requests only upcoming events', async ({ page }) => {
 });
 
 test('events page keeps upcoming and past cards and registers for the selected event', async ({ page }) => {
-  await mockEmailVerification(page);
   const ongoingStart = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const ongoingEnd = new Date(Date.now() + 60 * 60 * 1000).toISOString();
   await page.route((url) => url.pathname === '/api/v1/events', async (route) => route.fulfill({
@@ -201,11 +181,15 @@ test('events page keeps upcoming and past cards and registers for the selected e
       pagination: { offset: 0, limit: 100, total: 3 },
     }),
   }));
-  await page.route('**/api/v1/events/summer-workshop/register', async (route) => route.fulfill({
-    status: 201,
-    contentType: 'application/json',
-    body: JSON.stringify({ data: { reference_id: 'REG-workshop-123' } }),
-  }));
+  let registrationPayload: Record<string, unknown> | undefined;
+  await page.route('**/api/v1/events/summer-workshop/register', async route => {
+    registrationPayload = route.request().postDataJSON() as Record<string, unknown>;
+    return route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: { reference_id: 'REG-workshop-123' } }),
+    });
+  });
 
   await page.goto('/events');
   await expect(page.getByRole('heading', { name: 'Running & Upcoming' })).toBeVisible();
@@ -232,9 +216,12 @@ test('events page keeps upcoming and past cards and registers for the selected e
   await expect(registrationDialog).toBeVisible();
   await registrationDialog.getByLabel('Full name').fill('Workshop Attendee');
   await registrationDialog.getByLabel('Email', { exact: true }).fill('workshop@example.edu');
-  await verifyEmailInForm(registrationDialog);
+  await expect(registrationDialog.getByRole('button', { name: 'Send verification code' })).toHaveCount(0);
+  await expect(registrationDialog.getByLabel('Six-digit email code')).toHaveCount(0);
   await registrationDialog.getByRole('button', { name: 'Submit registration' }).click();
   await expect(registrationDialog.getByText(/REG-workshop-123/)).toBeVisible();
+  expect(registrationPayload).toMatchObject({ full_name: 'Workshop Attendee', email: 'workshop@example.edu' });
+  expect(registrationPayload).not.toHaveProperty('verification_token');
 });
 
 test('public settings are reflected in the deployed React site', async ({ page }) => {
@@ -916,7 +903,6 @@ test('contact form submits with anti-abuse protection and without an email code'
 });
 
 test('event registration displays a server confirmation reference', async ({ page }) => {
-  await mockEmailVerification(page);
   let eventGalleryCategory: string | null = null;
   let eventGalleryType: string | null = null;
   await page.route('**/api/v1/events/leadership-day', async (route) => route.fulfill({
@@ -941,9 +927,13 @@ test('event registration displays a server confirmation reference', async ({ pag
       body: JSON.stringify({ data: items, pagination: { offset: 0, limit: 100, total: items.length } }),
     });
   });
-  await page.route('**/api/v1/events/leadership-day/register', async (route) => route.fulfill({
-    status: 201, contentType: 'application/json', body: JSON.stringify({ data: { reference_id: 'REG-test-123' } }),
-  }));
+  let registrationPayload: Record<string, unknown> | undefined;
+  await page.route('**/api/v1/events/leadership-day/register', async route => {
+    registrationPayload = route.request().postDataJSON() as Record<string, unknown>;
+    return route.fulfill({
+      status: 201, contentType: 'application/json', body: JSON.stringify({ data: { reference_id: 'REG-test-123' } }),
+    });
+  });
   await page.goto('/events/leadership-day');
   await expect(page.getByRole('link', { name: '← Back to Events' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Student Leadership Day', level: 1 })).toBeVisible();
@@ -962,9 +952,12 @@ test('event registration displays a server confirmation reference', async ({ pag
   const registrationDialog = page.getByRole('dialog', { name: 'Register for Student Leadership Day' });
   await registrationDialog.getByLabel('Full name').fill('Event Attendee');
   await registrationDialog.getByLabel('Email', { exact: true }).fill('attendee@example.edu');
-  await verifyEmailInForm(registrationDialog);
+  await expect(registrationDialog.getByRole('button', { name: 'Send verification code' })).toHaveCount(0);
+  await expect(registrationDialog.getByLabel('Six-digit email code')).toHaveCount(0);
   await registrationDialog.getByRole('button', { name: 'Submit registration' }).click();
   await expect(registrationDialog.getByText(/REG-test-123/)).toBeVisible();
+  expect(registrationPayload).toMatchObject({ full_name: 'Event Attendee', email: 'attendee@example.edu' });
+  expect(registrationPayload).not.toHaveProperty('verification_token');
 });
 
 test('mobile menu can open and navigate', async ({ page }) => {
