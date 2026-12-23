@@ -21,6 +21,10 @@ services:
         sync: false
       - key: COOKIE_SECURE
         value: "true"
+      - key: COOKIE_SAMESITE
+        value: none
+      - key: CORS_ORIGINS
+        sync: false
       - key: SESSION_HOURS
         value: "8"
       - key: ALLOWED_HOSTS

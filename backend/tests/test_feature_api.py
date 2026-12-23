@@ -169,6 +169,24 @@ def test_registration_verification_login_refresh_and_logout(feature_client, monk
     db.close()
 
 
+def test_identity_refresh_accepts_configured_frontend_origin(feature_client, monkeypatch):
+    client, _ = feature_client
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://api.example.net")
+    monkeypatch.setattr(main_module, "CORS_ORIGINS", ["https://frontend.example.net"])
+
+    accepted = client.post(
+        "/api/v1/identity/refresh",
+        headers={"Origin": "https://frontend.example.net"},
+    )
+    denied = client.post(
+        "/api/v1/identity/refresh",
+        headers={"Origin": "https://untrusted.example.net"},
+    )
+
+    assert accepted.status_code == 401
+    assert denied.status_code == 403
+
+
 def test_short_url_redirect_and_owner_analytics(feature_client):
     client, session_factory = feature_client
     _, access_token, _ = create_verified_user(session_factory, "short-owner@example.org")

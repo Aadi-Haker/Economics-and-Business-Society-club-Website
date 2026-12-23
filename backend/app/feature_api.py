@@ -206,7 +206,7 @@ def _set_refresh_cookie(response: Response, token: str, expires_at: datetime) ->
         max_age=max_age,
         httponly=True,
         secure=main_module.COOKIE_SECURE,
-        samesite="strict",
+        samesite=main_module.COOKIE_SAMESITE,
         path="/api/v1/identity",
     )
 
@@ -231,12 +231,14 @@ def _origin_key(value: str) -> tuple[str, str, int] | None:
     return scheme, parsed.hostname.lower(), port
 
 
-def _require_same_origin(request: Request) -> None:
+def _require_allowed_origin(request: Request) -> None:
     configured_base = os.getenv("PUBLIC_BASE_URL", "").strip()
     expected_origin = configured_base or str(request.base_url)
     supplied_origin = request.headers.get("origin", "")
-    if not supplied_origin or _origin_key(supplied_origin) is None or _origin_key(supplied_origin) != _origin_key(expected_origin):
-        raise HTTPException(status_code=403, detail="A same-origin request is required")
+    allowed_origins = [*main_module.CORS_ORIGINS, expected_origin]
+    supplied_key = _origin_key(supplied_origin)
+    if not supplied_key or not any(_origin_key(origin) == supplied_key for origin in allowed_origins):
+        raise HTTPException(status_code=403, detail="An allowed origin is required")
 
 
 def _user_payload(user: User) -> dict:
@@ -565,14 +567,14 @@ def login_identity(payload: LoginPayload, request: Request, response: Response, 
 
 @feature_router.post("/api/v1/identity/refresh", tags=["identity"])
 def refresh_identity(request: Request, response: Response, db: Session = Depends(get_db)):
-    _require_same_origin(request)
+    _require_allowed_origin(request)
     token = request.cookies.get(REFRESH_COOKIE)
     if not token:
         raise HTTPException(status_code=401, detail="Refresh session is invalid or expired")
     current_hash = _hash_secret(token)
     session = db.scalar(select(ApiTokenSession).where(ApiTokenSession.refresh_token_hash == current_hash).with_for_update())
     if not session or session.revoked_at or _as_utc(session.expires_at) <= _utc_now():
-        response.delete_cookie(REFRESH_COOKIE, path="/api/v1/identity", httponly=True, secure=main_module.COOKIE_SECURE, samesite="strict")
+        response.delete_cookie(REFRESH_COOKIE, path="/api/v1/identity", httponly=True, secure=main_module.COOKIE_SECURE, samesite=main_module.COOKIE_SAMESITE)
         raise HTTPException(status_code=401, detail="Refresh session is invalid or expired")
     user = db.get(User, session.user_id)
     if not user or not user.is_active or user.deleted_at or user.role != "member" or user.email_verified_at is None:
@@ -600,14 +602,14 @@ def refresh_identity(request: Request, response: Response, db: Session = Depends
 
 @feature_router.post("/api/v1/identity/logout", status_code=status.HTTP_204_NO_CONTENT, tags=["identity"])
 def logout_identity(request: Request, response: Response, db: Session = Depends(get_db)):
-    _require_same_origin(request)
+    _require_allowed_origin(request)
     token = request.cookies.get(REFRESH_COOKIE)
     if token:
         session = db.scalar(select(ApiTokenSession).where(ApiTokenSession.refresh_token_hash == _hash_secret(token)))
         if session and session.revoked_at is None:
             session.revoked_at = _utc_now()
             db.commit()
-    response.delete_cookie(REFRESH_COOKIE, path="/api/v1/identity", httponly=True, secure=main_module.COOKIE_SECURE, samesite="strict")
+    response.delete_cookie(REFRESH_COOKIE, path="/api/v1/identity", httponly=True, secure=main_module.COOKIE_SECURE, samesite=main_module.COOKIE_SAMESITE)
     response.headers["Cache-Control"] = "no-store"
     response.status_code = status.HTTP_204_NO_CONTENT
     return response

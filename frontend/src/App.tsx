@@ -1,6 +1,7 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, type ChangeEventHandler, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import groupPhoto from '../../assets/group.jpeg';
+import { apiUrl } from './api-url';
 import './member.css';
 
 const TechnologyPage = lazy(() => import('./TechnologyPage'));
@@ -99,10 +100,10 @@ const pageDescriptions: Record<string, string> = {
 };
 
 async function api<T>(path: string, init?: RequestInit): Promise<PageResult<T>> {
-  const response = await fetch(path, {
+  const response = await fetch(apiUrl(path), {
     ...init,
     headers: { ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers },
-    credentials: 'same-origin',
+    credentials: 'include',
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -140,7 +141,7 @@ function PublicSiteSettingsProvider({ children }: { children: ReactNode }) {
 function safeMediaUrl(value?: string | null): string | undefined {
   if (!value) return undefined;
   if (/[\s\\\u0000-\u001f]/.test(value)) return undefined;
-  if (value.startsWith('/') && !value.startsWith('//')) return value;
+  if (value.startsWith('/') && !value.startsWith('//')) return apiUrl(value);
   try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password ? url.href : undefined; }
   catch { return undefined; }
 }
@@ -1024,11 +1025,18 @@ function MemberPortalPage() {
 
 function NotFound() { return <div className="page-wrap container"><SectionTitle eyebrow="404" title="This page is not here">The page may have moved. Use the navigation to find what you need.</SectionTitle><Link className="button button-dark" to="/">Return home</Link></div>; }
 
+function BackendAdminRedirect() {
+  useEffect(() => {
+    window.location.replace(apiUrl(`${window.location.pathname}${window.location.search}${window.location.hash}`));
+  }, []);
+  return <p className="page-wrap container" role="status">Opening the administration dashboard…</p>;
+}
+
 export default function App() {
   return <PublicSiteSettingsProvider><Shell><Routes>
     <Route path="/" element={<HomePage />} /><Route path="/about" element={<AboutPage />} /><Route path="/committee" element={<CommitteePage />} />
     <Route path="/events" element={<EventsPage />} /><Route path="/events/:slug" element={<EventDetailPage />} /><Route path="/gallery" element={<GalleryPage />} />
     <Route path="/news" element={<NewsPage />} /><Route path="/news/:slug" element={<NewsDetailPage />} /><Route path="/contact" element={<ContactPage />} />
-    <Route path="/join" element={<JoinPage />} /><Route path="/member" element={<MemberPortalPage />} /><Route path="/technology" element={<Suspense fallback={<div className="page-wrap container" role="status">Loading technology directory?</div>}><TechnologyPage /></Suspense>} /><Route path="*" element={<NotFound />} />
+    <Route path="/join" element={<JoinPage />} /><Route path="/member" element={<MemberPortalPage />} /><Route path="/technology" element={<Suspense fallback={<div className="page-wrap container" role="status">Loading technology directory?</div>}><TechnologyPage /></Suspense>} /><Route path="/admin/*" element={<BackendAdminRedirect />} /><Route path="*" element={<NotFound />} />
   </Routes></Shell></PublicSiteSettingsProvider>;
 }

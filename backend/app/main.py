@@ -24,6 +24,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from cryptography.fernet import InvalidToken
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -210,6 +211,9 @@ secure_cookie_setting = os.getenv("COOKIE_SECURE", "false").strip().lower()
 if secure_cookie_setting not in {"true", "false"}:
     raise RuntimeError("COOKIE_SECURE must be either true or false")
 COOKIE_SECURE = secure_cookie_setting == "true"
+COOKIE_SAMESITE = os.getenv("COOKIE_SAMESITE", "strict").strip().lower()
+if COOKIE_SAMESITE not in {"strict", "lax", "none"}:
+    raise RuntimeError("COOKIE_SAMESITE must be strict, lax, or none")
 try:
     SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
 except ValueError as exc:
@@ -233,6 +237,22 @@ if ENVIRONMENT == "production":
 else:
     MFA_ENCRYPTION_KEY = MFA_ENCRYPTION_KEY or DEVELOPMENT_MFA_ENCRYPTION_KEY
 ALLOWED_HOSTS = [host.strip().lower() for host in os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(",") if host.strip()]
+CORS_ORIGINS = [origin.strip().rstrip("/") for origin in os.getenv(
+    "CORS_ORIGINS",
+    "http://localhost:5173,http://127.0.0.1:5173",
+).split(",") if origin.strip()]
+for cors_origin in CORS_ORIGINS:
+    parsed_origin = urlparse(cors_origin)
+    if (
+        parsed_origin.scheme not in {"http", "https"}
+        or not parsed_origin.netloc
+        or parsed_origin.path
+        or parsed_origin.query
+        or parsed_origin.fragment
+        or parsed_origin.username
+        or parsed_origin.password
+    ):
+        raise RuntimeError("CORS_ORIGINS must contain comma-separated origins without paths or credentials")
 if ENVIRONMENT not in {"development", "production"}:
     raise RuntimeError("ENVIRONMENT must be either development or production")
 if not 1 <= SESSION_HOURS <= 24:
@@ -277,6 +297,16 @@ if ENVIRONMENT == "production":
         raise RuntimeError("Production requires a real SMTP_HOST and valid EMAIL_FROM for verification and recovery mail")
     if bool(SMTP_USERNAME) != bool(SMTP_PASSWORD):
         raise RuntimeError("SMTP_USERNAME and SMTP_PASSWORD must be configured together")
+    if not COOKIE_SECURE:
+        raise RuntimeError("Production requires COOKIE_SECURE=true and HTTPS termination")
+    if not os.getenv("CORS_ORIGINS") or not CORS_ORIGINS or "*" in CORS_ORIGINS:
+        raise RuntimeError("Production requires explicit CORS_ORIGINS; wildcard origins are not allowed")
+    if any(urlparse(origin).scheme != "https" for origin in CORS_ORIGINS):
+        raise RuntimeError("Production CORS_ORIGINS must use HTTPS")
+    if any(marker in origin.lower() for origin in CORS_ORIGINS for marker in ("example", "replace", "placeholder", "change-me", "changeme")):
+        raise RuntimeError("Production CORS_ORIGINS must contain real frontend origins")
+    if COOKIE_SAMESITE == "none" and not COOKIE_SECURE:
+        raise RuntimeError("COOKIE_SAMESITE=none requires COOKIE_SECURE=true")
     SECRET_KEY = production_secret
 else:
     SECRET_KEY = _configured_secret or secrets.token_urlsafe(48)
@@ -326,12 +356,6 @@ MEDIA_UPLOAD_OPENAPI = {
         },
     }
 }
-
-if ENVIRONMENT == "production":
-    if not COOKIE_SECURE:
-        raise RuntimeError("Production requires COOKIE_SECURE=true and HTTPS termination")
-
-
 def _digest(value: str) -> str:
     return hmac.new(SECRET_KEY.encode("utf-8"), value.encode("utf-8"), hashlib.sha256).hexdigest()
 
@@ -688,7 +712,7 @@ def _create_admin_session(
         token,
         httponly=True,
         secure=COOKIE_SECURE,
-        samesite="strict",
+        samesite=COOKIE_SAMESITE,
         path="/",
     )
     return {"data": {"user": _auth_user_payload(db, user), "csrf_token": csrf_token}}
@@ -1110,6 +1134,13 @@ request_metrics = RequestMetrics()
 app.router.route_class = MetricsRoute
 app.add_middleware(RequestMetricsMiddleware, metrics=request_metrics)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-CSRF-Token"],
+)
 
 
 @app.middleware("http")
@@ -2198,7 +2229,7 @@ def revoke_own_session(
     _record_activity(db, user.id, "session_revoke", "user", str(user.id), {"session_id": session_id})
     db.commit()
     if is_current:
-        response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, secure=COOKIE_SECURE, samesite="strict")
+        response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, secure=COOKIE_SECURE, samesite=COOKIE_SAMESITE)
     return {"data": {"revoked": True, "current_session": is_current}}
 
 
@@ -2222,7 +2253,7 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
             _record_activity(db, user.id, "logout", "user", str(user.id))
         db.delete(session)
         db.commit()
-    response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, secure=COOKIE_SECURE, samesite="strict")
+    response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, secure=COOKIE_SECURE, samesite=COOKIE_SAMESITE)
     return {"data": {"status": "logged_out"}}
 
 

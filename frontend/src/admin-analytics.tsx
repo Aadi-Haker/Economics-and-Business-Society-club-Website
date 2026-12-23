@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { DashboardErrorBoundary } from './dashboard-error-boundary';
 import { PlatformDashboard } from './super-admin-dashboard';
+import { apiUrl } from './api-url';
 
 type Overview = {
   monthly_activity: { month: string; applications: number; registrations: number }[];
@@ -20,7 +21,7 @@ function Analytics() {
       try {
         const detail = (event as CustomEvent<Overview> | undefined)?.detail;
         if (detail) { if (active) setData(detail); return; }
-        const response = await fetch('/api/v1/admin/dashboard', { credentials: 'same-origin' });
+        const response = await fetch(apiUrl('/api/v1/admin/dashboard'), { credentials: 'include' });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(payload.detail || 'Dashboard information could not be loaded.');
         if (active) setData(payload.data as Overview);

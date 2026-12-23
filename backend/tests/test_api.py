@@ -2980,6 +2980,7 @@ def test_production_startup_rejects_missing_or_development_secret():
         environment = os.environ.copy()
         environment["ENVIRONMENT"] = "production"
         environment["COOKIE_SECURE"] = "true"
+        environment["CORS_ORIGINS"] = "https://www.ccrc.university.edu"
         if secret is None:
             environment.pop("SECRET_KEY", None)
         else:
@@ -3000,6 +3001,7 @@ def test_production_startup_rejects_missing_or_development_secret():
     environment = os.environ.copy()
     environment["ENVIRONMENT"] = "production"
     environment["COOKIE_SECURE"] = "true"
+    environment["CORS_ORIGINS"] = "https://www.ccrc.university.edu"
     environment["SECRET_KEY"] = "valid-production-test-key-" + ("x" * 48)
     environment["DATABASE_URL"] = "postgresql+psycopg://user:password@database:5432/ccrc_ebs"
     environment["REDIS_URL"] = "redis://cache:6379/0"
@@ -3027,6 +3029,7 @@ def test_production_startup_rejects_missing_mail_delivery_configuration():
     environment.update(
         ENVIRONMENT="production",
         COOKIE_SECURE="true",
+        CORS_ORIGINS="https://www.ccrc.university.edu",
         SECRET_KEY="valid-production-test-key-" + ("x" * 48),
         DATABASE_URL="postgresql+psycopg://user:password@database:5432/ccrc_ebs",
         REDIS_URL="redis://cache:6379/0",
@@ -3056,6 +3059,7 @@ def test_production_startup_disables_api_schema_docs():
     environment.update(
         ENVIRONMENT="production",
         COOKIE_SECURE="true",
+        CORS_ORIGINS="https://www.ccrc.university.edu",
         SECRET_KEY="valid-production-test-key-" + ("x" * 48),
         DATABASE_URL="postgresql+psycopg://user:password@database:5432/ccrc_ebs",
         REDIS_URL="redis://cache:6379/0",
@@ -3139,6 +3143,7 @@ def test_production_startup_rejects_sqlite_database():
     environment.update(
         ENVIRONMENT="production",
         COOKIE_SECURE="true",
+        CORS_ORIGINS="https://www.ccrc.university.edu",
         SECRET_KEY="valid-production-test-key-" + ("x" * 48),
         DATABASE_URL="sqlite:///./ccrc_ebs.db",
         REDIS_URL="redis://cache:6379/0",
@@ -3454,6 +3459,29 @@ def test_contact_reply_email_escapes_html_and_includes_a_plain_text_version(monk
     assert "&lt;script&gt;" in sent["html_body"]
     assert "<script>" in sent["text_body"]
     assert "Re: Question" == sent["subject"]
+
+
+def test_cors_preflight_allows_configured_frontend_origin_only():
+    response = client.options(
+        "/api/v1/site-settings",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert response.headers["access-control-allow-credentials"] == "true"
+
+    denied = client.options(
+        "/api/v1/site-settings",
+        headers={
+            "Origin": "https://untrusted.example",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert "access-control-allow-origin" not in denied.headers
 
 
 def test_public_site_settings_are_manageable_by_admin_and_super_administrator():

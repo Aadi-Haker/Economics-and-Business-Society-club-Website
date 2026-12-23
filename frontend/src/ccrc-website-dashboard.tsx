@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { apiUrl } from './api-url';
 
 type AdminView = 'applications' | 'messages' | 'members' | 'events' | 'gallery' | 'announcements' | 'homepage' | 'site-content' | 'settings' | 'users' | 'roles' | 'audit' | 'tickets';
 type DashboardActivity = { action: string; entity_type: string; created_at: string; actor: string };
@@ -74,8 +75,8 @@ export function CcrcWebsiteDashboard() {
       setError('');
       try {
         const [dashboardResponse, healthResponse] = await Promise.all([
-          fetch('/api/v1/admin/dashboard', { credentials: 'same-origin' }),
-          fetch('/api/v1/health', { credentials: 'same-origin' }).catch(() => null),
+          fetch(apiUrl('/api/v1/admin/dashboard'), { credentials: 'include' }),
+          fetch(apiUrl('/api/v1/health'), { credentials: 'include' }).catch(() => null),
         ]);
         const dashboardPayload = await readJson(dashboardResponse);
         if (!dashboardResponse.ok) throw new Error(dashboardPayload.detail || 'Website statistics could not be loaded.');
