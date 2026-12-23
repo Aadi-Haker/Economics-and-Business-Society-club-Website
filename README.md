@@ -7,10 +7,10 @@ CCRC EBS is a public website and club management platform. It preserves the supp
 - Public pages for the society, committee, approved upcoming events/event registration, gallery, announcements, contact, membership, a Member User ID/profile portal, and a searchable 50-entry technology directory.
 - Membership applications, event registrations, support tickets, and optional Admin/member email fields no longer require numeric email codes. Contact messages retain email validation and anti-abuse checks. The separate member account-verification link remains available. Applicants can check application status by reference.
 - Committee, events, gallery, and announcements are database-backed. Gallery media and homepage images stream to persistent storage with per-file limits of 20 MiB for images and 250 MiB for videos, plus a configurable 10 GiB aggregate storage ceiling by default; upload-rate and per-gallery item-count limits are not configured.
-- `/admin/` provides a database-backed Super Admin overview and role-appropriate tools for operational administration, BOD review/reporting, and assigned-event Executive work. All administrator accounts sign in with a unique alphanumeric User ID and password; login does not require an email address or SMTP. Super Administrators create Admin, BOD Member, and Member accounts with strong permanent passwords; an optional email address is stored without a code and does not authenticate the account.
+- `/admin/` provides a database-backed Super Admin overview and role-appropriate tools for operational administration, BOD review/reporting, and assigned-event Executive work. Staff sign in with a unique alphanumeric User ID, password, and authenticator code or one-use recovery code; first sign-in enrolls TOTP. Super Administrators create Admin, BOD Member, and Member accounts with strong permanent passwords; an optional email address is stored without a code and does not authenticate the account.
 - Member self-registration and lower-role password changes are disabled; a Super Administrator creates Member accounts and private profiles. BOD approval is required before event/announcement publication, and Executive event/task/registration APIs enforce event assignments.
 - Super Administrators and Administrators with `site_content:manage` can manage the fixed homepage sections from **Public Page Manager**: edit plain-text content, supported cards, links, layout, visibility and order; upload validated hero/Patron images; save a private draft; preview it while authenticated; then publish immediately. Both the React deployment and standalone root homepage read the same published content. Public-only logo/brand/navigation/footer settings are managed in **Public website settings**; account, audit-retention, secrets and platform settings remain separately restricted.
-- The Super Admin overview shows database-backed member, event lifecycle, administrator, application, content, and media counts; six-month application/registration activity; recent permitted audit activity; and live API/database/cache/worker readiness. Its shortcuts open existing permission-checked management modules. Staff can review/revoke sessions from **Sessions & security**. Server-side role checks, Argon2id password hashing, expiring sessions, CSRF tokens, login throttling, and audit records protect administration.
+- The Super Admin overview shows database-backed member, event lifecycle, administrator, application, content, and media counts; six-month application/registration activity; recent permitted audit activity; and live API/database/cache/worker readiness. Its shortcuts open existing permission-checked management modules. Staff can review/revoke sessions from **Sessions & security**. Server-side role checks, Argon2id password hashing, TOTP MFA, one-time recovery codes, expiring sessions, CSRF tokens, login throttling, and audit records protect administration.
 - Super Administrators can create custom staff roles and grant module permissions from **Roles & permissions**. Built-in roles are immutable, account/role/global-settings capabilities remain reserved, and backend endpoints check the same database grants. Changing a custom role revokes its users' active sessions so the next sign-in receives the updated permission set.
 - Configure SMTP for member account-verification links, password-recovery links, and website notifications. SMTP is not used for administrator login. Contact replies are sent from the inbox only when SMTP delivery succeeds.
 - PostgreSQL and Redis are included in Docker Compose. SQLite remains available for local development.
@@ -35,11 +35,18 @@ npm ci
 Pop-Location
 ```
 
-Start the API in a first terminal opened at the repository root. Keep it running:
+Generate a Fernet key once and store it securely for reuse across local restarts (do not generate a different key on every start):
+
+```powershell
+.\.venv312\Scripts\python.exe -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Start the API in a first terminal opened at the repository root. Set `MFA_ENCRYPTION_KEY` to that saved value and keep it consistent across restarts:
 
 ```powershell
 $env:DATABASE_URL = 'sqlite:///./ccrc_ebs.db'
 $env:SECRET_KEY = 'local-development-secret-change-before-deployment'
+$env:MFA_ENCRYPTION_KEY = 'paste-your-saved-local-Fernet-key-here'
 $env:ENVIRONMENT = 'development'
 $env:COOKIE_SECURE = 'false'
 $env:ALLOWED_HOSTS = 'localhost,127.0.0.1,testserver'
@@ -47,7 +54,7 @@ $env:ALLOWED_HOSTS = 'localhost,127.0.0.1,testserver'
 .\.venv312\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Public email verification and password-recovery links need working SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_FROM_EMAIL`). Administrator login uses only User ID and password. There is no console or static-code fallback; without SMTP, affected email flows fail closed. Automated tests use mocked delivery.
+Public email verification and password-recovery links need working SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_FROM_EMAIL`). Staff login does not use email delivery. There is no console or static-code fallback; without SMTP, affected email flows fail closed. Automated tests use mocked delivery.
 
 Open `http://127.0.0.1:8000` for the website's standalone `index.html` homepage. This is the normal local site; no Vite server is needed to view it. If Windows reports `[WinError 10013]` when Uvicorn binds to port 8000, or if that port is already occupied, retry with a free port such as 8001 by changing `--port 8000` to `--port 8001`; then open `http://127.0.0.1:8001` and its API docs at `http://127.0.0.1:8001/docs`. Do not stop an existing process unless you know it is the server you started.
 
@@ -68,7 +75,7 @@ $env:SECRET_KEY = 'local-development-secret-change-before-deployment'
 .\.venv312\Scripts\python.exe -m backend.app.create_admin
 ```
 
-The command prompts for the initial Super Administrator's name, User ID, optional recovery email, and password. No default administrator credentials are included. To stop the local servers, press `Ctrl+C` in each server terminal.
+The command prompts for the initial Super Administrator's name, User ID, optional recovery email, and password. No default administrator credentials are included. Enroll a second Super Administrator and save both sets of TOTP recovery codes securely; the app does not provide in-app self-reset if the only Super Administrator loses both factors. To stop the local servers, press `Ctrl+C` in each server terminal.
 
 ## Docker Compose
 
@@ -78,7 +85,7 @@ With Docker Compose v2 installed, run these commands from the repository root. F
 Copy-Item .env.local.example .env.local
 ```
 
-Edit `.env.local` and replace `POSTGRES_PASSWORD` and `SECRET_KEY` with unique local values, then start the stack:
+Edit `.env.local` and replace `POSTGRES_PASSWORD`, `SECRET_KEY`, and `MFA_ENCRYPTION_KEY` with unique local values (generate the MFA key with the command in `.env.local.example`), then start the stack:
 
 ```powershell
 docker compose --env-file .env.local up --build
@@ -107,7 +114,7 @@ npm run test:e2e
 Pop-Location
 ```
 
-The Playwright suite covers public navigation and forms, responsive layouts and mobile menus, managed Member profile flows, role-specific admin views, password sign-in, User ID account creation and password changes, BOD review, Executive event isolation, public settings, and the admin inbox. Form API responses are stubbed in browser tests; backend tests exercise storage, delivery behavior, migrations, and authorization separately.
+The Playwright suite covers public navigation and forms, responsive layouts and mobile menus, managed Member profile flows, role-specific admin views, TOTP enrollment and recovery-code presentation, User ID account creation and password changes, BOD review, Executive event isolation, public settings, and the admin inbox. Form API responses are stubbed in browser tests; backend tests exercise TOTP verification/replay protection, recovery-code use, storage, delivery behavior, migrations, and authorization separately.
 
 ## Configuration and deployment
 
@@ -115,4 +122,4 @@ See [PROJECT_GAP_ANALYSIS.md](PROJECT_GAP_ANALYSIS.md), [ADMIN_GUIDE.md](ADMIN_G
 
 ## Remaining production work
 
-The Render Blueprint prepares a domain-free hosted topology but has not been deployed; live service health, SMTP, HTTPS edge behavior, and a verified encrypted off-site backup/restore process still require account setup and testing. Vercel and Netlify configurations deploy only the Vite frontend and proxy to the separately hosted backend; verify/replace the Blueprint-derived backend hostname before deployment. Vercel's native FastAPI runtime is not selected because the existing worker, local media, and process-local WebSocket broadcast need durable/shared infrastructure. Historical MFA and administrator email-OTP tables remain unused and preserved in migration history. Cloud object storage and resumable uploads are not wired in; media uses persistent local, Docker, or configured Render disk storage, so a separate filesystem quota and external proxy/CDN/serverless request caps also apply. Dependency audits and container-image scanning are configured in CI; production staging and security reviews remain outstanding. Finance, minutes/resolutions/proposals, committee/project subsystems, and scheduled reports are outside the current release.
+The Render Blueprint prepares a domain-free hosted topology but has not been deployed; live service health, SMTP, HTTPS edge behavior, and a verified encrypted off-site backup/restore process still require account setup and testing. Vercel and Netlify configurations deploy only the Vite frontend and proxy to the separately hosted backend; verify/replace the Blueprint-derived backend hostname before deployment. Vercel's native FastAPI runtime is not selected because the existing worker, local media, and process-local WebSocket broadcast need durable/shared infrastructure. Staff TOTP now uses the preserved MFA migration tables; production requires the owner to provision and securely retain `MFA_ENCRYPTION_KEY`, and no live login/deployment was verified. Cloud object storage and resumable uploads are not wired in; media uses persistent local, Docker, or configured Render disk storage, so a separate filesystem quota and external proxy/CDN/serverless request caps also apply. Dependency audits and container-image scanning are configured in CI; production staging and security reviews remain outstanding. Finance, minutes/resolutions/proposals, committee/project subsystems, and scheduled reports are outside the current release.

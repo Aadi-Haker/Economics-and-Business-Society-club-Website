@@ -4,12 +4,12 @@ This guide describes controls present in the current CCRC EBS platform. It does 
 
 ## Sign-in and account security
 
-1. Open `/admin/` and sign in with the alphanumeric User ID and permanent password provided by a Super Administrator. Admin sign-in uses only the User ID and password; it does not depend on Gmail or SMTP delivery.
-2. In **User management**, Super Administrators can create Admin, BOD Member, and Member accounts with a name, unique alphanumeric User ID, optional email, and permanent password. The optional email is saved without a numeric code and is not used as the login identifier. Use a password with at least 12 characters, uppercase and lowercase letters, a number, and a symbol; share it securely. The **Reset / Change Password** action changes another user's password directly and can revoke all of that user's sessions. Account creation and password changes are audited.
+1. Open `/admin/` and sign in with the alphanumeric User ID and permanent password provided by a Super Administrator. On first staff sign-in, scan the displayed QR code in an authenticator app, enter its six-digit code, and securely save all one-use recovery codes before continuing. Future staff sign-ins require an authenticator or unused recovery code; staff login does not depend on email/Gmail or SMTP.
+2. In **User management**, Super Administrators can create Admin, BOD Member, and Member accounts with a name, unique alphanumeric User ID, optional email, and permanent password. The optional email is saved without a numeric code and is not used as the login identifier. Use a password with at least 12 characters, uppercase and lowercase letters, a number, and a symbol; share it securely. The **Reset / Change Password** action changes another user's password directly and can revoke all of that user's sessions. For another enrolled staff account, **Reset MFA** clears the factor and recovery codes, revokes active sessions, and requires re-enrollment at next sign-in; self-reset is blocked. Account creation, password changes, and factor resets are audited.
 3. Use **Sessions & security** in the dashboard header to review active sessions and sign out one or all other sessions. Session tokens are never displayed.
 4. Use **Logout** to revoke the current session.
 
-Session duration is controlled by the server's `SESSION_HOURS` configuration. SMTP remains necessary for member account-verification links, password-reset links, and website notifications, but not for Admin sign-in. Keep `SECRET_KEY` secure and restore it with the database.
+Session duration is controlled by the server's `SESSION_HOURS` configuration. SMTP remains necessary for member account-verification links, password-reset links, and website notifications, but not for staff sign-in. Keep both `SECRET_KEY` and the stable backend-only `MFA_ENCRYPTION_KEY` secure and restore them with the database. Enroll at least two Super Administrators and store their recovery codes separately; there is no in-app self-reset for a Super Administrator who loses both their authenticator and every recovery code.
 
 ## Roles and access
 

@@ -1027,11 +1027,14 @@ test('event registration displays a server confirmation reference', async ({ pag
   const registrationDialog = page.getByRole('dialog', { name: 'Register for Student Leadership Day' });
   await registrationDialog.getByLabel('Full name').fill('Event Attendee');
   await registrationDialog.getByLabel('Email', { exact: true }).fill('attendee@example.edu');
+  await registrationDialog.getByLabel('Class').fill('12');
+  await registrationDialog.getByLabel('Section').fill('A');
+  await registrationDialog.getByLabel('Stream').selectOption('Science');
   await expect(registrationDialog.getByRole('button', { name: 'Send verification code' })).toHaveCount(0);
   await expect(registrationDialog.getByLabel('Six-digit email code')).toHaveCount(0);
   await registrationDialog.getByRole('button', { name: 'Submit registration' }).click();
   await expect(registrationDialog.getByText(/REG-test-123/)).toBeVisible();
-  expect(registrationPayload).toMatchObject({ full_name: 'Event Attendee', email: 'attendee@example.edu' });
+  expect(registrationPayload).toMatchObject({ full_name: 'Event Attendee', email: 'attendee@example.edu', class: '12', section: 'A', stream: 'Science' });
   expect(registrationPayload).not.toHaveProperty('verification_token');
 });
 

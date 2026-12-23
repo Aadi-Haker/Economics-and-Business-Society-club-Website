@@ -22,6 +22,7 @@ from uuid import uuid4
 import anyio
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+from cryptography.fernet import InvalidToken
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -51,6 +52,7 @@ from .email_validation import EmailDomainError, validate_contact_email
 from .homepage_defaults import DEFAULT_HOMEPAGE_SECTIONS
 from .member_ordering import member_ordering
 from .models import (
+    AdminMfaCredential,
     Announcement,
     ActivityLog,
     AdminSession,
@@ -68,6 +70,8 @@ from .models import (
     GalleryItem,
     Member,
     MemberYear,
+    MfaLoginChallenge,
+    MfaRecoveryCode,
     MembershipApplication,
     Notification,
     SupportTicket,
@@ -84,6 +88,19 @@ from .observability import MetricsRoute, RequestMetrics, RequestMetricsMiddlewar
 from .reporting import build_report, render_csv, render_pdf, render_xlsx
 from .rbac_catalog import CUSTOM_ROLE_FORBIDDEN_PERMISSIONS, PERMISSION_DESCRIPTIONS, ROLE_LABELS
 from .worker import WORKER_HEARTBEAT_KEY
+from .mfa import (
+    DEVELOPMENT_MFA_ENCRYPTION_KEY,
+    decrypt_secret,
+    encrypt_secret,
+    generate_recovery_codes,
+    generate_totp_secret,
+    make_totp_code,
+    provisioning_uri,
+    qr_code_data_uri,
+    recovery_code_digest,
+    validate_encryption_key,
+    verify_totp,
+)
 from .schemas import (
     ApplicationCreate,
     ApplicationStatusUpdate,
@@ -106,6 +123,7 @@ from .schemas import (
     GalleryCategoryCreate,
     GalleryCreate,
     LoginRequest,
+    MfaLoginVerify,
     MemberCreate,
     MemberYearCreate,
     MemberProfileUpdate,
@@ -204,6 +222,16 @@ SMTP_USERNAME = os.getenv("SMTP_USERNAME", "").strip()
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 REDIS_URL = os.getenv("REDIS_URL", "").strip()
 ENVIRONMENT = os.getenv("ENVIRONMENT", "development").strip().lower()
+MFA_ENCRYPTION_KEY = os.getenv("MFA_ENCRYPTION_KEY", "").strip()
+if ENVIRONMENT == "production":
+    if not MFA_ENCRYPTION_KEY:
+        raise RuntimeError("Production requires MFA_ENCRYPTION_KEY to protect administrator TOTP credentials")
+    try:
+        validate_encryption_key(MFA_ENCRYPTION_KEY)
+    except (ValueError, UnicodeError):
+        raise RuntimeError("MFA_ENCRYPTION_KEY must be a valid Fernet key; keep it stable across deployments") from None
+else:
+    MFA_ENCRYPTION_KEY = MFA_ENCRYPTION_KEY or DEVELOPMENT_MFA_ENCRYPTION_KEY
 ALLOWED_HOSTS = [host.strip().lower() for host in os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1,testserver").split(",") if host.strip()]
 if ENVIRONMENT not in {"development", "production"}:
     raise RuntimeError("ENVIRONMENT must be either development or production")
@@ -266,6 +294,7 @@ file_upload_windows: dict[str, deque[float]] = defaultdict(deque)
 short_redirect_windows: dict[str, deque[float]] = defaultdict(deque)
 chat_conversation_windows: dict[str, deque[float]] = defaultdict(deque)
 chat_message_windows: dict[str, deque[float]] = defaultdict(deque)
+mfa_windows: dict[str, deque[float]] = defaultdict(deque)
 rate_limit_redis = Redis.from_url(REDIS_URL, socket_connect_timeout=1, socket_timeout=1, decode_responses=True) if REDIS_URL else None
 MAX_IMAGE_PIXELS = 20_000_000
 MAX_IMAGE_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -354,6 +383,7 @@ def _allow_request(request: Request, bucket: dict[str, deque[float]], limit: int
             id(short_redirect_windows): "short-redirect",
             id(chat_conversation_windows): "chat-conversation",
             id(chat_message_windows): "chat-message",
+            id(mfa_windows): "mfa-login",
         }
         bucket_name = bucket_names.get(id(bucket), "requests")
         key = f"ccrc:rate:{_digest(bucket_name + ':' + address)}"
@@ -619,6 +649,10 @@ def require_user(request: Request, db: Session = Depends(get_db)) -> User:
     session, user = session_and_user
     if _session_expired(session.expires_at) or not user.is_active or user.deleted_at is not None:
         raise HTTPException(status_code=401, detail="Session is invalid or expired")
+    if user.role != "member" and session.mfa_verified_at is None:
+        db.delete(session)
+        db.commit()
+        raise HTTPException(status_code=401, detail="Staff session must be reauthenticated with MFA")
     request.state.admin_session = session
     return user
 
@@ -636,6 +670,7 @@ def _create_admin_session(
     user: User,
     response: Response,
     action: str = "login",
+    mfa_verified_at: datetime | None = None,
 ) -> dict:
     token = secrets.token_urlsafe(48)
     csrf_token = secrets.token_urlsafe(32)
@@ -643,6 +678,7 @@ def _create_admin_session(
         token_hash=_digest(token),
         csrf_hash=_digest(csrf_token),
         user_id=user.id,
+        mfa_verified_at=mfa_verified_at,
         expires_at=_utc_now() + timedelta(hours=SESSION_HOURS),
     ))
     _record_activity(db, user.id, action, "user", str(user.id))
@@ -656,6 +692,50 @@ def _create_admin_session(
         path="/",
     )
     return {"data": {"user": _auth_user_payload(db, user), "csrf_token": csrf_token}}
+
+
+def _create_mfa_login_challenge(db: Session, user: User) -> dict:
+    now = _utc_now()
+    db.execute(delete(MfaLoginChallenge).where(MfaLoginChallenge.expires_at <= now))
+    db.execute(delete(MfaLoginChallenge).where(MfaLoginChallenge.user_id == user.id))
+    credential = db.scalar(select(AdminMfaCredential).where(AdminMfaCredential.user_id == user.id))
+    challenge_token = secrets.token_urlsafe(48)
+    setup_secret = None
+    setup_ciphertext = None
+    if credential is None:
+        setup_secret = generate_totp_secret()
+        setup_ciphertext = encrypt_secret(setup_secret, MFA_ENCRYPTION_KEY)
+    db.add(MfaLoginChallenge(
+        token_hash=_digest(challenge_token),
+        user_id=user.id,
+        setup_secret_ciphertext=setup_ciphertext,
+        expires_at=now + timedelta(minutes=5),
+    ))
+    db.commit()
+    result = {
+        "data": {
+            "mfa_required": True,
+            "setup_required": credential is None,
+            "challenge_token": challenge_token,
+        }
+    }
+    if setup_secret is not None:
+        account = user.login_id or user.email or f"staff-{user.id}"
+        uri = provisioning_uri(setup_secret, account)
+        result["data"].update({
+            "secret": setup_secret,
+            "provisioning_uri": uri,
+            "qr_code_data_uri": qr_code_data_uri(uri),
+        })
+    return result
+
+
+def _reject_mfa_attempt(db: Session, challenge: MfaLoginChallenge, detail: str = "Invalid authentication code") -> None:
+    challenge.attempts += 1
+    if challenge.attempts >= 5:
+        db.delete(challenge)
+    db.commit()
+    raise HTTPException(status_code=401, detail=detail)
 
 
 def _slugify(value: str) -> str:
@@ -1855,7 +1935,106 @@ def login(payload: LoginRequest, request: Request, response: Response, db: Sessi
     if not valid_password:
         raise HTTPException(status_code=401, detail="Invalid User ID or password")
 
+    if user.role != "member":
+        return _create_mfa_login_challenge(db, user)
     return _create_admin_session(db, user, response)
+
+
+@app.post("/api/v1/auth/mfa/verify", tags=["authentication"])
+def verify_mfa_login(
+    payload: MfaLoginVerify,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    _allow_request(request, mfa_windows, limit=20, window_seconds=900)
+    challenge = db.scalar(
+        select(MfaLoginChallenge)
+        .where(MfaLoginChallenge.token_hash == _digest(payload.challenge_token))
+        .with_for_update()
+    )
+    if challenge is None:
+        raise HTTPException(status_code=401, detail="Authentication challenge is invalid or expired")
+    if _session_expired(challenge.expires_at) or challenge.attempts >= 5:
+        db.delete(challenge)
+        db.commit()
+        raise HTTPException(status_code=401, detail="Authentication challenge is invalid or expired")
+
+    user = db.get(User, challenge.user_id)
+    if user is None or not user.is_active or user.deleted_at is not None or user.role == "member":
+        db.delete(challenge)
+        db.commit()
+        raise HTTPException(status_code=401, detail="Authentication challenge is invalid or expired")
+
+    now = _utc_now()
+    recovery_codes = None
+    if challenge.setup_secret_ciphertext:
+        try:
+            secret = decrypt_secret(challenge.setup_secret_ciphertext, MFA_ENCRYPTION_KEY)
+        except (InvalidToken, ValueError, UnicodeError):
+            _reject_mfa_attempt(db, challenge)
+        counter = verify_totp(secret, payload.code)
+        if counter is None:
+            _reject_mfa_attempt(db, challenge)
+        credential = db.scalar(
+            select(AdminMfaCredential)
+            .where(AdminMfaCredential.user_id == user.id)
+            .with_for_update()
+        )
+        if credential is not None:
+            db.delete(challenge)
+            db.commit()
+            raise HTTPException(status_code=409, detail="Administrator MFA was enrolled in another sign-in attempt")
+        db.add(AdminMfaCredential(
+            user_id=user.id,
+            secret_ciphertext=encrypt_secret(secret, MFA_ENCRYPTION_KEY),
+            enabled_at=now,
+            last_counter=counter,
+        ))
+        recovery_codes = generate_recovery_codes()
+        db.add_all([
+            MfaRecoveryCode(user_id=user.id, code_hash=recovery_code_digest(code, SECRET_KEY))
+            for code in recovery_codes
+        ])
+        _record_activity(db, user.id, "mfa_enrolled", "user", str(user.id))
+    else:
+        credential = db.scalar(
+            select(AdminMfaCredential)
+            .where(AdminMfaCredential.user_id == user.id)
+            .with_for_update()
+        )
+        if credential is None:
+            db.delete(challenge)
+            db.commit()
+            raise HTTPException(status_code=401, detail="Authentication challenge is invalid or expired")
+        recovery_hash = recovery_code_digest(payload.code, SECRET_KEY)
+        recovery_record = db.scalar(
+            select(MfaRecoveryCode)
+            .where(
+                MfaRecoveryCode.user_id == user.id,
+                MfaRecoveryCode.code_hash == recovery_hash,
+                MfaRecoveryCode.used_at.is_(None),
+            )
+            .with_for_update()
+        )
+        if recovery_record is not None:
+            recovery_record.used_at = now
+            _record_activity(db, user.id, "mfa_recovery_code_used", "user", str(user.id))
+        else:
+            try:
+                secret = decrypt_secret(credential.secret_ciphertext, MFA_ENCRYPTION_KEY)
+            except (InvalidToken, ValueError, UnicodeError):
+                _reject_mfa_attempt(db, challenge)
+            counter = verify_totp(secret, payload.code, last_counter=credential.last_counter)
+            if counter is None:
+                _reject_mfa_attempt(db, challenge)
+            credential.last_counter = counter
+
+    db.delete(challenge)
+    result = _create_admin_session(db, user, response, mfa_verified_at=now)
+    if recovery_codes is not None:
+        result["data"]["recovery_codes"] = recovery_codes
+    return result
 
 
 @app.get("/api/v1/auth/me", tags=["authentication"])
@@ -2075,6 +2254,9 @@ def list_admin_users(
         .offset(max(offset, 0))
         .limit(limit)
     ).all()
+    mfa_user_ids = set(db.scalars(
+        select(AdminMfaCredential.user_id).where(AdminMfaCredential.user_id.in_([account.id for account in users]))
+    ).all()) if users else set()
     total = db.scalar(count_query) or 0
     return {
         "data": [
@@ -2087,6 +2269,7 @@ def list_admin_users(
                 "role_label": account.role_record.label if account.role_record else account.role.replace("_", " ").title(),
                 "role_is_system": bool(account.role_record.is_system) if account.role_record else True,
                 "is_active": account.is_active,
+                "mfa_enabled": account.id in mfa_user_ids,
                 "must_change_password": False,
                 "deleted_at": account.deleted_at,
                 "created_at": account.created_at,
@@ -2095,6 +2278,37 @@ def list_admin_users(
         ],
         "pagination": {"offset": max(offset, 0), "limit": limit, "total": total},
     }
+
+
+@app.post("/api/v1/admin/users/{user_id}/mfa/reset", tags=["administration", "authentication"])
+def reset_user_mfa(
+    user_id: int,
+    user: User = Depends(require_csrf),
+    db: Session = Depends(get_db),
+):
+    _require_super_administrator(user)
+    require_permission(db, user, "accounts:manage")
+    if user.id == user_id:
+        raise HTTPException(status_code=409, detail="A Super Administrator cannot reset their own MFA")
+    target = db.get(User, user_id)
+    if target is None or target.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Account not found")
+    if target.role == "member":
+        raise HTTPException(status_code=409, detail="Member accounts do not use administrator MFA")
+    credential = db.scalar(
+        select(AdminMfaCredential)
+        .where(AdminMfaCredential.user_id == target.id)
+        .with_for_update()
+    )
+    if credential is None:
+        raise HTTPException(status_code=409, detail="This account has no enrolled MFA factor")
+    db.delete(credential)
+    db.execute(delete(MfaRecoveryCode).where(MfaRecoveryCode.user_id == target.id))
+    db.execute(delete(MfaLoginChallenge).where(MfaLoginChallenge.user_id == target.id))
+    revoked_sessions = db.execute(delete(AdminSession).where(AdminSession.user_id == target.id)).rowcount or 0
+    _record_activity(db, user.id, "reset_user_mfa", "user", f"{target.id}:{target.role}")
+    db.commit()
+    return {"data": {"user_id": target.id, "mfa_reset": True, "sessions_revoked": revoked_sessions}}
 
 
 def _replace_role_permissions(db: Session, role: Role, permission_names: list[str]) -> None:

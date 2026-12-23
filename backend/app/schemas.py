@@ -159,6 +159,19 @@ class LoginRequest(BaseModel):
         return value
 
 
+class MfaLoginVerify(BaseModel):
+    challenge_token: str = Field(min_length=40, max_length=200)
+    code: str = Field(min_length=6, max_length=32)
+
+    @field_validator("challenge_token", "code")
+    @classmethod
+    def strip_mfa_value(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("This value cannot be empty")
+        return value
+
+
 class PasswordChange(BaseModel):
     current_password: str = Field(min_length=1, max_length=256)
     new_password: str = Field(min_length=12, max_length=256)

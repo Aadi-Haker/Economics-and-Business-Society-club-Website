@@ -5,6 +5,7 @@
 - Compose-only: `POSTGRES_PASSWORD` (database owner), `APP_DB_PASSWORD` (restricted runtime role), and `MIGRATION_DB_PASSWORD` (schema migration role). Keep all three unique; local Compose builds separate runtime and migration URLs from the latter two.
 - Managed PostgreSQL: set `DATABASE_URL` to the restricted `ccrc_app` role and `MIGRATION_DATABASE_URL` to the schema-owning `ccrc_migrator` role. Production container startup fails if the migration URL is absent; the migration URL is unset before the API process starts.
 - `SECRET_KEY`: application signing secret, at least 32 characters.
+- `MFA_ENCRYPTION_KEY`: stable Fernet key used to encrypt staff authenticator secrets; generate with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Store as a backend-only secret in Render or the backend host, or in the protected Compose `.env`; never place it in Vercel/Netlify frontend variables. Preserve the same key across restarts and deployments. Losing or rotating it prevents decryption of enrolled factors; do not rotate without an authenticated migration plan.
 - `ALLOWED_HOSTS`: comma-separated trusted host names/IP addresses.
 - `PUBLIC_BASE_URL`: externally accessible HTTPS base URL in production; local development may use HTTP.
 - `REDIS_URL`: shared production rate-limit backend.

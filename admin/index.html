@@ -163,6 +163,28 @@
       <p id="login-message" class="notice" role="status" aria-live="polite"></p>
     </section>
 
+    <section id="mfa-panel" class="panel login hidden" aria-labelledby="mfa-title">
+      <h1 id="mfa-title">Verify staff sign-in</h1>
+      <p id="mfa-intro" class="muted">Enter a code from your authenticator app or an unused recovery code.</p>
+      <div id="mfa-setup-details" hidden>
+        <p>Scan this QR code with an authenticator app, or enter the setup key manually. The key is shown only during setup.</p>
+        <img id="mfa-qr-code" alt="Authenticator app setup QR code" width="192" height="192">
+        <p>Setup key: <code id="mfa-secret"></code></p>
+      </div>
+      <form id="mfa-form">
+        <label for="mfa-code">Authenticator or recovery code</label>
+        <input id="mfa-code" name="code" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required minlength="6" maxlength="32">
+        <button type="submit" style="width:100%;margin-top:1rem">Verify and continue</button>
+      </form>
+      <div id="mfa-recovery-panel" hidden>
+        <p id="mfa-recovery-instructions">Save these recovery codes in a secure place. Each code can be used once; they cannot be displayed again.</p>
+        <pre id="mfa-recovery-codes"></pre>
+        <button id="mfa-continue" type="button">I saved my recovery codes</button>
+      </div>
+      <p id="mfa-message" class="notice" role="status" aria-live="polite"></p>
+      <button id="mfa-back-to-login" class="text-button" type="button">Return to sign in</button>
+    </section>
+
     <section id="reset-password-panel" class="panel login hidden" aria-labelledby="reset-password-title">
       <h1 id="reset-password-title">Choose a new password</h1>
       <p class="muted">Use at least 12 characters with uppercase and lowercase letters, a number, and a symbol. The recovery link can only be used once.</p>
@@ -418,7 +440,7 @@
               <div><label for="member-bs-year">BS year</label><select id="member-bs-year" name="bs_year" required></select></div>
               <div><label for="member-name">Full name</label><input id="member-name" name="full_name" required minlength="2" maxlength="120"></div>
               <div><label for="member-position">Position</label><input id="member-position" name="position" required minlength="2" maxlength="120"></div>
-              <div><label for="member-email">Private email</label><input id="member-email" name="email" type="email" maxlength="254"></div>
+              <div><label for="member-email">Private email</label><input id="member-email" name="email" type="email" maxlength="254"><small id="member-email-status" class="muted" role="status" aria-live="polite"></small></div>
               <div><label for="member-phone">Private phone</label><input id="member-phone" name="phone" maxlength="40"></div>
               <div><label for="member-program">Academic program</label><input id="member-program" name="academic_program" maxlength="120"></div>
               <div><label for="member-semester">Semester</label><input id="member-semester" name="semester" maxlength="40"></div>
