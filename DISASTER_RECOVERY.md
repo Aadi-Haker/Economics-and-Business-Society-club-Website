@@ -13,7 +13,7 @@ These targets are deployment objectives, not measured production guarantees unti
 2. Restore PostgreSQL from a checksum-verified gzip/GPG archive or age-encrypted custom-format dump into a reviewed target.
 3. Restore the `media_data` volume or `MEDIA_DIRECTORY`.
 4. Run `alembic upgrade head` and verify `alembic current`.
-5. Verify health endpoints, login/MFA, public content, uploads, notifications, tickets, and audit-chain verification.
+5. Verify health endpoints, User ID/password login, public content, uploads, notifications, tickets, and audit-chain verification.
 6. Resume traffic only after record counts and checksums are reviewed.
 
 ## Corruption

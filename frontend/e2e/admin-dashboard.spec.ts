@@ -49,8 +49,7 @@ async function openDashboard(
   supportTickets: SupportTicketFixture[] = [],
   platformView = false,
   platformBundleAvailable = true,
-  dashboardAvailable = true,
-  mfaEnrollment = false
+  dashboardAvailable = true
 ) {
   const adminHtml = await readFile(new URL('../../admin/index.html', import.meta.url), 'utf8');
   const adminScript = await readFile(new URL('../../admin/admin.js', import.meta.url), 'utf8');
@@ -108,27 +107,10 @@ async function openDashboard(
         });
         return;
       }
-      if (mfaEnrollment) {
-        data = {
-          mfa_required: true,
-          setup_required: true,
-          challenge_token: 'test-mfa-challenge-token-that-is-long-enough-to-pass-validation',
-          secret: 'JBSWY3DPEHPK3PXP',
-          provisioning_uri: 'otpauth://totp/CCRC%20EBS%3Aadminaccount?secret=JBSWY3DPEHPK3PXP',
-          qr_code_data_uri: 'data:image/png;base64,dGVzdA==',
-        };
-      } else {
       const permissions = role === 'super_administrator'
         ? ['dashboard:view', 'applications:manage', 'contacts:manage', 'members:manage', 'events:manage', 'events:read', 'gallery:manage', 'announcements:manage', 'site_content:manage', 'reports:export', 'reports:generate', 'accounts:manage', 'roles:manage', 'audit:read', 'settings:manage']
         : ['dashboard:view', 'applications:manage', 'contacts:manage', 'members:manage', 'events:manage', 'events:read', 'gallery:manage', 'announcements:manage', 'site_content:manage', 'reports:export', 'reports:generate', 'audit:read'];
       data = { csrf_token: 'test-csrf', user: { id: 1, name: 'Admin User', email: 'admin@example.edu', login_id: 'adminaccount', role, permissions } };
-      }
-    } else if (path === '/api/v1/auth/mfa/verify') {
-      data = {
-        csrf_token: 'test-csrf',
-        user: { id: 1, name: 'Admin User', email: 'admin@example.edu', login_id: 'adminaccount', role, permissions: ['dashboard:view', 'applications:manage', 'contacts:manage', 'members:manage', 'events:manage', 'events:read', 'gallery:manage', 'announcements:manage', 'site_content:manage', 'reports:export', 'reports:generate', 'audit:read'] },
-        recovery_codes: ['A1B2C3D4E5F60708', '1029384756ABCDEF'],
-      };
     } else if (path === '/api/v1/admin/roles') {
       data = { roles: [
         { id: 1, name: 'super_administrator', label: 'Super Administrator', is_system: true, permissions: [], user_count: 1 },
@@ -149,11 +131,6 @@ async function openDashboard(
       const accountId = Number(path.split('/').at(-2));
       const account = accounts.find(item => item.id === accountId);
       data = { id: accountId, name: account?.name, login_id: account?.login_id, sessions_revoked: (request.postDataJSON() as { revoke_sessions: boolean }).revoke_sessions, revoked_session_count: 2 };
-    } else if (path.startsWith('/api/v1/admin/users/') && path.endsWith('/mfa/reset') && request.method() === 'POST') {
-      const accountId = Number(path.split('/').at(-3));
-      const account = accounts.find(item => item.id === accountId);
-      if (account) account.mfa_enabled = false;
-      data = { user_id: accountId, mfa_reset: true, sessions_revoked: 2 };
     } else if (path === '/api/v1/admin/users' && request.method() === 'GET') {
       data = accounts;
       pagination = { total: accounts.length, offset: 0, limit: 100 };
@@ -361,17 +338,6 @@ async function openDashboard(
   await page.getByLabel('User ID', { exact: true }).fill('adminaccount');
   await page.getByLabel('Password', { exact: true }).fill('test-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  if (mfaEnrollment) {
-    await expect(page.locator('#mfa-panel')).toBeVisible();
-    await expect(page.locator('#mfa-setup-details')).toBeVisible();
-    await expect(page.locator('#mfa-secret')).toHaveText('JBSWY3DPEHPK3PXP');
-    await page.getByLabel('Authenticator or recovery code').fill('123456');
-    await page.getByRole('button', { name: 'Verify and continue' }).click();
-    await expect(page.locator('#mfa-recovery-panel')).toBeVisible();
-    await expect(page.locator('#mfa-recovery-codes')).toContainText('A1B2C3D4E5F60708');
-    await page.getByRole('button', { name: 'I saved my recovery codes' }).click();
-    await expect(page.locator('#dashboard')).toBeVisible();
-  }
   if (role === 'super_administrator' && !platformView) {
     await page.getByRole('button', { name: 'Return to admin workspace' }).click();
     await page.getByRole('button', { name: 'Executive overview' }).click();
@@ -380,13 +346,6 @@ async function openDashboard(
   return messages;
 }
 
-test('administrator completes TOTP setup and saves recovery codes before the dashboard opens', async ({ page }) => {
-  await openDashboard(page, 'administrator', [], [], [], [], [], undefined, [], false, true, true, true);
-
-  await expect(page.locator('#login-panel')).toBeHidden();
-  await expect(page.locator('#mfa-panel')).toBeHidden();
-  await expect(page.locator('#dashboard')).toBeVisible();
-});
 
 test('admin can review an inquiry and send a reply from the inbox', async ({ page }) => {
   const pageErrors: string[] = [];
@@ -960,26 +919,6 @@ test('super administrator confirms permanent account deletion and removes it fro
   expect(accounts).toHaveLength(0);
 });
 
-test('super administrator can reset another enrolled administrator MFA after confirmation', async ({ page }) => {
-  const accounts: Array<Record<string, unknown>> = [{
-    id: 42, name: 'Staff User', login_id: 'staffaccount', role: 'administrator', mfa_enabled: true,
-    is_active: true, must_change_password: false, deleted_at: null, created_at: new Date().toISOString(),
-  }];
-  await openDashboard(page, 'super_administrator', accounts);
-  await page.getByRole('button', { name: 'User management' }).click();
-  const reset = page.getByRole('button', { name: 'Reset MFA for Staff User' });
-  await expect(reset).toBeVisible();
-  page.once('dialog', dialog => {
-    expect(dialog.message()).toContain('Their active sessions will be revoked');
-    expect(dialog.message()).toContain('enroll MFA again');
-    return dialog.accept();
-  });
-  await reset.click();
-
-  await expect(page.locator('#dashboard-message')).toContainText('MFA reset for Staff User');
-  await expect(page.getByRole('button', { name: 'Reset MFA for Staff User' })).toHaveCount(0);
-  expect(accounts[0].mfa_enabled).toBe(false);
-});
 
 test('super administrator can create User ID accounts and directly change their passwords', async ({ page }) => {
   const accounts: Array<Record<string, unknown>> = [{

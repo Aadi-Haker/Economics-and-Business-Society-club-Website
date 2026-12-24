@@ -352,12 +352,55 @@ function HomepageSectionImage({ image, alt }: { image?: string; alt: string }) {
 function HomePage() {
   const settings = useContext(PublicSiteSettingsContext);
   const pageContent = useContext(PublicSiteContentContext);
+  const [liveHomepageStats, setLiveHomepageStats] = useState<{ members: number | null; events: number | null; gallery: number | null }>({
+    members: null,
+    events: null,
+    gallery: null,
+  });
   const hero = pageContent.find(item => item.content_type === 'hero');
   const heroImage = safeMediaUrl(hero?.image_url);
   const events = useRemote<EventItem[]>('/api/v1/events?offset=0&limit=3&period=upcoming');
   const members = useRemote<Member[]>('/api/v1/members?offset=0&limit=6');
   const news = useRemote<Announcement[]>('/api/v1/announcements?offset=0&limit=3');
   const gallery = useRemote<GalleryItem[]>('/api/v1/gallery?offset=0&limit=3');
+  useEffect(() => {
+    let active = true;
+    let refreshing = false;
+    const refreshStats = async () => {
+      if (refreshing) return;
+      refreshing = true;
+      const count = async (path: string) => {
+        const result = await api<unknown[]>(path, { cache: 'no-store' });
+        return result.pagination?.total ?? null;
+      };
+      const [memberCount, eventCount, galleryCount] = await Promise.allSettled([
+        count('/api/v1/members?offset=0&limit=1'),
+        count('/api/v1/events?offset=0&limit=1&period=upcoming'),
+        count('/api/v1/gallery?offset=0&limit=1'),
+      ]);
+      if (active) {
+        setLiveHomepageStats(current => ({
+          members: memberCount.status === 'fulfilled' ? memberCount.value : current.members,
+          events: eventCount.status === 'fulfilled' ? eventCount.value : current.events,
+          gallery: galleryCount.status === 'fulfilled' ? galleryCount.value : current.gallery,
+        }));
+      }
+      refreshing = false;
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') void refreshStats();
+    };
+    void refreshStats();
+    const interval = window.setInterval(() => { void refreshStats(); }, 30_000);
+    window.addEventListener('focus', refreshStats);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshStats);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, []);
   if (settings.home_page_configured && settings.home_page?.sections?.length) {
     return <>{[...settings.home_page.sections].sort((a, b) => a.order - b.order).filter(section => section.visible && section.key !== 'join').map(section => {
       const image = safeMediaUrl(section.image_url);
@@ -373,13 +416,15 @@ function HomePage() {
           </div>
         </section>;
         case 'intro': return <section className={`intro section-pad ${layoutClass}`} data-home-section="intro" key={section.key}><div className="container"><HomepageSectionImage image={image} alt={section.image_alt} /><div className="intro-grid"><div><span className="eyebrow">{section.eyebrow}</span><h2>{section.title}</h2></div><div><p>{section.body}</p><HomepageAction className="text-link" label={section.primary_cta_label} url={section.primary_cta_url} /></div></div></div></section>;
-        case 'values': return <section className={`section-pad soft-bg ${layoutClass}`} data-home-section="values" key={section.key}><div className="container"><SectionTitle eyebrow={section.eyebrow} title={section.title}>{section.body}</SectionTitle><HomepageSectionImage image={image} alt={section.image_alt} /><div className="value-grid">{cards.map((item, index) => {
+        case 'values': return <section className={`section-pad soft-bg ${layoutClass}`} data-home-section="values" key={section.key}><div className="container"><SectionTitle eyebrow={section.eyebrow} title={section.title}>{section.body}</SectionTitle><HomepageSectionImage image={image} alt={section.image_alt} /><div className="impact-card-grid">{cards.map((item, index) => {
           const cardImage = safeMediaUrl(item.image_url);
-          return <article className="value-card" key={`${item.title}-${index}`}>{cardImage && <img className="homepage-value-card-image" src={cardImage} alt={item.image_alt || ''} loading="lazy" />}<h3>{item.title}</h3><p>{item.body}</p></article>;
+          return <article className="impact-card" key={`${item.title}-${index}`}>{cardImage && <img src={cardImage} alt={item.image_alt || ''} loading="lazy" />}<div><h3>{item.title}</h3>{item.body && <p>{item.body}</p>}</div></article>;
         })}</div></div></section>;
         case 'stats': return <section className={`stat-band ${layoutClass}`} data-home-section="stats" key={section.key}><div className="container"><SectionTitle eyebrow={section.eyebrow} title={section.title}>{section.body}</SectionTitle><HomepageSectionImage image={image} alt={section.image_alt} /><div className="stat-grid">{cards.map((item, index) => {
           const liveMetrics: Record<'members' | 'events' | 'gallery', number | string> = {
-            members: members.data ? members.totalLabel ?? (members.total === null ? '—' : `${members.total}+`) : '—', events: events.data ? events.total ?? '—' : '—', gallery: gallery.data ? (gallery.total === null ? '—' : `${gallery.total}+`) : '—',
+            members: liveHomepageStats.members === null ? '—' : `${liveHomepageStats.members}+`,
+            events: liveHomepageStats.events === null ? '—' : String(liveHomepageStats.events),
+            gallery: liveHomepageStats.gallery === null ? '—' : `${liveHomepageStats.gallery}+`,
           };
           const value = item.metric === 'manual' ? item.body || '—' : item.metric ? liveMetrics[item.metric] : '—';
           return <div key={`${item.title}-${index}`}><strong>{value ?? '—'}</strong><span>{item.title === 'Published gallery moments' ? 'Gallery moments' : item.title}</span></div>;
@@ -401,8 +446,13 @@ function HomePage() {
       <div className="hero-actions"><Link className="button button-gold" to="/join">Become a member</Link><Link className="button button-outline" to="/about">Discover our society</Link></div>
       <div className="hero-proof"><span><b>01</b> Learn together</span><span><b>02</b> Lead with purpose</span><span><b>03</b> Create real impact</span></div>
     </div></section>
-    <section className="section-pad soft-bg"><div className="container"><SectionTitle eyebrow="Learn by doing" title="A society built around ideas">Explore practical opportunities to learn, lead, and connect with the wider community.</SectionTitle><div className="value-grid"><article className="value-card"><span>01</span><h3>Economic awareness</h3><p>Make sense of markets, public choices, and the forces that shape everyday life.</p></article><article className="value-card"><span>02</span><h3>Entrepreneurship</h3><p>Turn thoughtful questions into creative ideas, projects, and ventures.</p></article><article className="value-card"><span>03</span><h3>Financial literacy</h3><p>Build confidence with the practical decisions that shape personal and community wellbeing.</p></article></div></div></section>
-    <section className="stat-band"><div className="container stat-grid"><div><strong>{members.totalLabel ?? (members.total === null ? '—' : `${members.total}+`)}</strong><span>Committee members</span></div><div><strong>{events.total ?? '—'}</strong><span>Upcoming events</span></div><div><strong>{gallery.total === null ? '—' : `${gallery.total}+`}</strong><span>Gallery moments</span></div><div><strong>2025</strong><span>Society established</span></div></div></section>
+    <section className="section-pad soft-bg"><div className="container"><SectionTitle eyebrow="What We Do" title="Creating Measurable Impact Together">We organize grassroots social initiatives, skill-building workshops, and environmental campaigns that empower young leaders to uplift our local community.</SectionTitle><div className="impact-card-grid">
+      <article className="impact-card"><img src="/assets/blood Donation.jpeg" alt="Blood donation initiative" loading="lazy" /><div><h3>Blood Donation</h3><p>Community health camps and voluntary blood donation drives.</p></div></article>
+      <article className="impact-card"><img src="/assets/shark tank.jpeg" alt="Shark Tank initiative" loading="lazy" /><div><h3>Shark Tank</h3><p>Student-led pitching for innovative business ideas.</p></div></article>
+      <article className="impact-card"><img src="/assets/bootcamp.jpeg" alt="Entrepreneurial boot camp" loading="lazy" /><div><h3>Entrepreneurial Boot Camp</h3><p>Practical workshops for startup thinking, skills, and leadership.</p></div></article>
+      <article className="impact-card"><img src="/assets/fest.jpeg" alt="CCRC fest donation program" loading="lazy" /><div><h3>CCRC Fest Donation Program</h3><p>Fundraising and donation support for CCRC community initiatives.</p></div></article>
+    </div></div></section>
+    <section className="stat-band"><div className="container stat-grid"><div><strong>{liveHomepageStats.members === null ? '—' : `${liveHomepageStats.members}+`}</strong><span>Committee members</span></div><div><strong>{liveHomepageStats.events === null ? '—' : liveHomepageStats.events}</strong><span>Upcoming events</span></div><div><strong>{liveHomepageStats.gallery === null ? '—' : `${liveHomepageStats.gallery}+`}</strong><span>Gallery moments</span></div><div><strong>2025</strong><span>Society established</span></div></div></section>
     <section className="section-pad"><div className="container"><div className="section-heading"><div><span className="eyebrow">On the calendar</span><h2>Upcoming events</h2></div><Link className="text-link" to="/events">All events →</Link></div>{events.error ? <LoadState error={events.error} /> : events.data ? <div className="card-grid">{events.data.map((event) => <EventCard key={event.slug} event={event} />)}</div> : <LoadState error="" />}</div></section>
     <section className="section-pad navy-bg"><div className="container"><div className="section-heading"><div><span className="eyebrow light">Student leadership</span><h2>Meet the committee</h2></div><Link className="text-link gold-link" to="/committee">The whole team →</Link></div>{members.error ? <LoadState error={members.error} /> : members.data ? <div className="member-grid compact">{members.data.slice(0, 5).map((member) => <MemberCard key={member.slug} member={member} />)}</div> : <LoadState error="" />}</div></section>
     <section className="section-pad"><div className="container"><div className="section-heading"><div><span className="eyebrow">Shared moments</span><h2>From the gallery</h2></div><Link className="text-link" to="/gallery">Explore the gallery →</Link></div>{gallery.error ? <LoadState error={gallery.error} /> : gallery.data ? gallery.data.length ? <div className="gallery-grid">{gallery.data.map((item) => <article className="gallery-card" key={item.slug}>{item.type === 'video' ? <video controls preload="metadata" poster={safeMediaUrl(item.thumbnail_url)} src={safeMediaUrl(item.media_url)} aria-label={item.title} /> : <img src={safeMediaUrl(item.media_url)} alt={item.title} loading="lazy" />}<div><span className="card-kicker">{item.category || 'Society moments'}</span><h2>{item.title}</h2></div></article>)}</div> : <p className="empty-state">Gallery moments are coming soon.</p> : <LoadState error="" />}</div></section>

@@ -1,6 +1,4 @@
 let csrfToken = '';
-let mfaChallengeToken = '';
-let pendingMfaSession = null;
 let currentRole = '';
 let currentUserLabel = '';
 let currentUserId = null;
@@ -244,7 +242,7 @@ function setMessage(id, text, isError = true) {
 }
 
 function showDashboard(user) {
-  ['login-panel', 'mfa-panel', 'reset-password-panel'].forEach(id => {
+  ['login-panel', 'reset-password-panel'].forEach(id => {
     document.getElementById(id).classList.add('hidden');
   });
   document.getElementById('dashboard').classList.remove('hidden');
@@ -289,14 +287,12 @@ function showDashboard(user) {
 
 function showLogin() {
   csrfToken = '';
-  mfaChallengeToken = '';
-  pendingMfaSession = null;
   document.body.classList.remove('platform-mode');
   document.getElementById('platform-dashboard-root').classList.add('hidden');
   document.getElementById('dashboard').classList.add('hidden');
   currentRole = '';
   currentUserLabel = '';
-  ['login-panel', 'mfa-panel', 'reset-password-panel'].forEach(id => {
+  ['login-panel', 'reset-password-panel'].forEach(id => {
     document.getElementById(id).classList.toggle('hidden', id !== 'login-panel');
   });
   currentUserId = null;
@@ -304,13 +300,11 @@ function showLogin() {
 }
 
 function showPasswordReset(token) {
-  mfaChallengeToken = '';
-  pendingMfaSession = null;
   document.body.classList.remove('platform-mode');
   document.getElementById('platform-dashboard-root').classList.add('hidden');
   document.getElementById('dashboard').classList.add('hidden');
   document.getElementById('reset-token').value = token;
-  ['login-panel', 'mfa-panel', 'reset-password-panel'].forEach(id => {
+  ['login-panel', 'reset-password-panel'].forEach(id => {
     document.getElementById(id).classList.toggle('hidden', id !== 'reset-password-panel');
   });
 }
@@ -459,26 +453,6 @@ function renderUsers() {
     });
     controls.append(save);
     if (!isDeleted && !isCurrentAccount) controls.append(resend);
-    if (account.mfa_enabled && !isDeleted && !isCurrentAccount) {
-      const resetMfa = document.createElement('button');
-      resetMfa.type = 'button';
-      resetMfa.className = 'account-password-button';
-      resetMfa.textContent = 'Reset MFA';
-      resetMfa.setAttribute('aria-label', `Reset MFA for ${accountLabel}`);
-      resetMfa.addEventListener('click', async () => {
-        if (!window.confirm(`Reset the authenticator for ${accountLabel}? Their active sessions will be revoked and they must enroll MFA again at their next sign-in.`)) return;
-        resetMfa.disabled = true;
-        try {
-          await apiRequest(`/api/v1/admin/users/${encodeURIComponent(account.id)}/mfa/reset`, { method: 'POST' });
-          setMessage('dashboard-message', `MFA reset for ${accountLabel}; their sessions were revoked and re-enrollment is required.`, false);
-          await loadDashboard();
-        } catch (error) {
-          setMessage('dashboard-message', error.message);
-          resetMfa.disabled = false;
-        }
-      });
-      controls.append(resetMfa);
-    }
     if (['administrator', 'bod_member', 'executive_member', 'member'].includes(account.role) && !isDeleted && !isCurrentAccount) {
       const remove = document.createElement('button');
       remove.type = 'button';
@@ -2526,58 +2500,6 @@ async function openSession(user) {
   await loadDashboard();
 }
 
-function showMfaChallenge(challenge) {
-  mfaChallengeToken = challenge.challenge_token;
-  pendingMfaSession = null;
-  document.getElementById('dashboard').classList.add('hidden');
-  document.getElementById('login-panel').classList.add('hidden');
-  document.getElementById('reset-password-panel').classList.add('hidden');
-  document.getElementById('mfa-panel').classList.remove('hidden');
-  document.getElementById('mfa-back-to-login').hidden = false;
-  const setupDetails = document.getElementById('mfa-setup-details');
-  setupDetails.hidden = !challenge.setup_required;
-  if (challenge.setup_required) {
-    document.getElementById('mfa-qr-code').src = challenge.qr_code_data_uri;
-    document.getElementById('mfa-secret').textContent = challenge.secret;
-    document.getElementById('mfa-intro').textContent = 'Set up an authenticator app, then enter its current six-digit code to finish signing in.';
-  } else {
-    document.getElementById('mfa-qr-code').removeAttribute('src');
-    document.getElementById('mfa-secret').textContent = '';
-    document.getElementById('mfa-intro').textContent = 'Enter a code from your authenticator app or an unused recovery code.';
-  }
-  document.getElementById('mfa-form').hidden = false;
-  document.getElementById('mfa-recovery-panel').hidden = true;
-  document.getElementById('mfa-recovery-codes').textContent = '';
-  document.getElementById('mfa-recovery-codes').hidden = false;
-  document.getElementById('mfa-recovery-instructions').textContent = 'Save these recovery codes in a secure place. Each code can be used once; they cannot be displayed again.';
-  document.getElementById('mfa-continue').textContent = 'I saved my recovery codes';
-  document.getElementById('mfa-continue').hidden = true;
-  document.getElementById('mfa-code').value = '';
-  setMessage('mfa-message', '', false);
-  document.getElementById('mfa-code').focus();
-}
-
-async function continueMfaSession(session) {
-  pendingMfaSession = session;
-  try {
-    await openSession(session.user);
-    pendingMfaSession = null;
-  } catch (error) {
-    document.getElementById('dashboard').classList.add('hidden');
-    document.getElementById('mfa-panel').classList.remove('hidden');
-    document.getElementById('mfa-form').hidden = true;
-    document.getElementById('mfa-recovery-panel').hidden = false;
-    const recoveryCodes = document.getElementById('mfa-recovery-codes');
-    recoveryCodes.hidden = !Array.isArray(session.recovery_codes) || !session.recovery_codes.length;
-    document.getElementById('mfa-recovery-instructions').textContent = recoveryCodes.hidden
-      ? 'Your authenticator code was accepted, but the dashboard could not load. Retry safely without signing in again.'
-      : 'Keep these recovery codes safe. The dashboard could not load yet; the codes remain visible while you retry.';
-    document.getElementById('mfa-continue').textContent = 'Retry dashboard access';
-    document.getElementById('mfa-continue').hidden = false;
-    setMessage('mfa-message', `Sign-in was verified, but the dashboard could not load: ${error.message}`);
-  }
-}
-
 document.getElementById('login-form').addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -2591,10 +2513,6 @@ document.getElementById('login-form').addEventListener('submit', async event => 
       body: JSON.stringify({ login_id: form.elements.login_id.value, password: form.elements.password.value })
     });
     form.reset();
-    if (session.mfa_required) {
-      showMfaChallenge(session);
-      return;
-    }
     csrfToken = session.csrf_token;
     if (session.user.role === 'member') {
       window.location.assign('/member');
@@ -2621,47 +2539,6 @@ document.getElementById('login-form').addEventListener('submit', async event => 
   } finally { button.disabled = false; }
 });
 
-document.getElementById('mfa-form').addEventListener('submit', async event => {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const button = form.querySelector('button[type="submit"]');
-  button.disabled = true;
-  setMessage('mfa-message', 'Verifying code…', false);
-  try {
-    const session = await apiRequest('/api/v1/auth/mfa/verify', {
-      method: 'POST',
-      body: JSON.stringify({ challenge_token: mfaChallengeToken, code: form.elements.code.value })
-    });
-    form.reset();
-    mfaChallengeToken = '';
-    if (Array.isArray(session.recovery_codes) && session.recovery_codes.length) {
-      pendingMfaSession = session;
-      form.hidden = true;
-      document.getElementById('mfa-recovery-codes').textContent = session.recovery_codes.join('\n');
-      document.getElementById('mfa-recovery-panel').hidden = false;
-      document.getElementById('mfa-continue').hidden = false;
-      document.getElementById('mfa-back-to-login').hidden = true;
-      setMessage('mfa-message', 'Administrator MFA is enabled.', false);
-      document.getElementById('mfa-continue').focus();
-      return;
-    }
-    pendingMfaSession = session;
-    document.getElementById('mfa-back-to-login').hidden = true;
-    await continueMfaSession(session);
-  } catch (error) {
-    setMessage('mfa-message', error.status ? error.message : 'Unable to reach the sign-in service. Check your connection and try again.');
-  } finally {
-    button.disabled = false;
-  }
-});
-
-document.getElementById('mfa-continue').addEventListener('click', async () => {
-  if (!pendingMfaSession) return;
-  const session = pendingMfaSession;
-  await continueMfaSession(session);
-});
-
-document.getElementById('mfa-back-to-login').addEventListener('click', showLogin);
 document.getElementById('reset-back-to-login').addEventListener('click', showLogin);
 
 document.getElementById('reset-password-form').addEventListener('submit', async event => {

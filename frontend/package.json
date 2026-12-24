@@ -8,9 +8,11 @@
     "npm": ">=10"
   },
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
-    "build": "npm run build:legacy-css && tsc -b && vite build && npm run build:admin",
+    "dev": "vite .. --config vite.static.config.ts --host 127.0.0.1",
+    "dev:react": "vite --host 127.0.0.1",
+    "build": "npm run build:legacy-css && tsc -b && npm run build:static && npm run build:admin",
     "build:admin": "vite build --config vite.admin.config.ts",
+    "build:static": "node ../scripts/build-static-site.mjs",
     "build:legacy-css": "tailwindcss -i ./src/legacy.css -o ../css/tailwind.generated.css --minify",
     "preview": "vite preview --host 127.0.0.1",
     "test:e2e": "npm run build:admin && playwright test"

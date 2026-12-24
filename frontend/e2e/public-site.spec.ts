@@ -1,5 +1,40 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+const standaloneSiteUrl = process.env.PLAYWRIGHT_STATIC_BASE_URL || 'http://127.0.0.1:4177';
+
+async function openStandaloneSite(page: Page, path = '/') {
+  await page.route('**/api/v1/health/live', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ data: { status: 'ok' } }),
+  }));
+  await page.goto(new URL(path, `${standaloneSiteUrl}/`).href);
+}
+
+async function mockStandalonePublicApi(
+  page: Page,
+  events: Record<string, unknown>[] = [],
+  announcement: Record<string, unknown> | null = null,
+) {
+  await page.route('**/api/v1/**', async route => {
+    const pathname = new URL(route.request().url()).pathname;
+    let data: unknown = [];
+    let status = 200;
+    if (pathname === '/api/v1/events') data = events;
+    else if (pathname === '/api/v1/member-years') data = { years: [2083], active_year: 2083 };
+    else if (pathname === '/api/v1/announcements/categories') data = [];
+    else if (pathname.startsWith('/api/v1/announcements/')) {
+      data = announcement || {};
+      if (!announcement) status = 404;
+    }
+    await route.fulfill({
+      status,
+      contentType: 'application/json',
+      body: JSON.stringify({ data, pagination: { offset: 0, limit: 100, total: Array.isArray(data) ? data.length : 0 } }),
+    });
+  });
+}
 
 test('homepage and public navigation load', async ({ page }) => {
   await page.goto('/');
@@ -75,6 +110,10 @@ test('standalone homepage displays live committee and gallery counts with plus s
   ];
   await page.route('**/api/v1/**', async route => {
     const url = new URL(route.request().url());
+    if (url.pathname === '/api/v1/health/live') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { status: 'ok' } }) });
+      return;
+    }
     if (url.pathname === '/api/v1/site-settings') {
       await route.fulfill({
         status: 200,
@@ -365,7 +404,7 @@ test('standalone join calls open the pictured membership application', async ({ 
       return originalFetch(input, init);
     };
   });
-  await page.goto(new URL('../../index.html', import.meta.url).href);
+  await openStandaloneSite(page);
 
   await page.getByRole('button', { name: 'Join Our Club Today' }).click();
   const application = page.locator('#membership-form');
@@ -395,8 +434,8 @@ test('standalone join calls open the pictured membership application', async ({ 
 test('standalone homepage browser history restores home and supports back, forward, and direct hashes', async ({ page }) => {
   await page.route('https://fonts.googleapis.com/**', route => route.abort());
   await page.route('https://fonts.gstatic.com/**', route => route.abort());
-  const homepage = new URL('../../index.html', import.meta.url).href;
-  await page.goto(homepage);
+  const homepage = new URL('/', `${standaloneSiteUrl}/`).href;
+  await openStandaloneSite(page);
 
   const navigation = page.locator('#site-header nav');
   await expect(page.locator('#home')).toHaveClass(/active/);
@@ -490,7 +529,7 @@ test('standalone landing page renders published homepage content and configured 
       return originalFetch(input, init);
     };
   }, settings);
-  await page.goto(new URL('../../index.html', import.meta.url).href);
+  await openStandaloneSite(page);
 
   await expect(page.locator('#desktop-site-navigation')).toContainText('Managed home');
   await expect(page.locator('#home [data-home-section="join"]')).toHaveCount(0);
@@ -522,7 +561,7 @@ test('managed homepage cards render photos without legacy icon symbols', async (
       return originalFetch(input, init);
     };
   });
-  await page.goto(new URL('../../index.html', import.meta.url).href);
+  await openStandaloneSite(page);
 
   const values = page.locator('#home [data-home-section="values"]');
   await expect(values).toBeVisible();
@@ -548,7 +587,7 @@ test('standalone homepage does not show the legacy homepage content section', as
       return originalFetch(input, init);
     };
   });
-  await page.goto(new URL('../../index.html', import.meta.url).href);
+  await openStandaloneSite(page);
   await page.waitForFunction(() => document.documentElement.dataset.cmsLoaded === 'true');
 
   await expect(page.getByRole('heading', { name: 'More from our society' })).toHaveCount(0);
@@ -619,7 +658,7 @@ test('standalone event cards open details and the selected event registration fo
     };
   });
 
-  await page.goto(new URL('../../index.html', import.meta.url).href);
+  await openStandaloneSite(page);
   await page.locator('#site-header nav').getByRole('link', { name: 'Events', exact: true }).click();
   const upcomingCard = page.locator('.standalone-event-card').filter({ hasText: 'Summer Business Workshop' });
   await expect(upcomingCard.locator('.card-kicker')).toHaveText('Workshop');
@@ -789,14 +828,40 @@ test('standalone events page does not restore example events when the API is una
       return originalFetch(input, init);
     };
   });
-  await page.goto(new URL('../../index.html', import.meta.url).href);
+  await openStandaloneSite(page);
   await page.locator('#site-header nav').getByRole('link', { name: 'Events', exact: true }).click();
 
   const eventGrid = page.locator('#events-grid');
-  await expect(eventGrid).toContainText('No events are available in this category.');
+  await expect(eventGrid).toContainText('Shark Tank');
   await expect(eventGrid).not.toContainText(
     /Annual Community Blood Donation|Youth Leadership & Career Bootcamp|Green City Tree Plantation Drive|Winter Warmth Blanket Distribution/,
   );
+});
+
+test('standalone event deep links open the selected event detail', async ({ page }) => {
+  await mockStandalonePublicApi(page, [{
+    slug: 'deep-link-event', title: 'Deep Link Event', description: 'Event details from the public API.',
+    starts_at: '2030-07-21T09:00:00Z', ends_at: null, time_label: '10:00 AM', location: 'CCRC Campus',
+    image_url: null, registration_open: false, category: 'upcoming', event_category: 'Workshop',
+  }]);
+  await openStandaloneSite(page, '/events/deep-link-event');
+
+  await expect(page.getByRole('heading', { name: 'Deep Link Event', level: 1 })).toBeVisible();
+  await expect(page.locator('.standalone-event-detail-container')).toContainText('Event details from the public API.');
+});
+
+test('standalone news deep links load the selected published announcement', async ({ page }) => {
+  await mockStandalonePublicApi(page, [], {
+    slug: 'deep-link-announcement', title: 'Deep Link Announcement', category: 'Club News',
+    summary: 'Announcement summary.', body: 'Full published announcement body.', published_at: '2026-12-24T00:00:00Z',
+    is_featured: false,
+  });
+  await openStandaloneSite(page, '/news/deep-link-announcement');
+
+  await expect(page.getByRole('heading', { name: 'Deep Link Announcement', level: 3 })).toBeVisible();
+  await expect(page.locator('#announcement-detail-content')).toContainText('Full published announcement body.');
+  await page.getByRole('link', { name: '← Back to News' }).click();
+  await expect(page.locator('#news')).toBeVisible();
 });
 
 test('standalone member fallback follows the committee hierarchy when the API is unavailable', async ({ page }) => {
@@ -808,12 +873,12 @@ test('standalone member fallback follows the committee hierarchy when the API is
       return originalFetch(input, init);
     };
   });
-  await page.goto(new URL('../../index.html', import.meta.url).href);
+  await openStandaloneSite(page);
   await page.locator('#site-header nav').getByRole('link', { name: 'Members', exact: true }).click();
 
   await expect(page.locator('#members-grid .member-role')).toHaveText([
     'President', 'Club Executive Director', 'Vice President', 'Secretary', 'Treasurer', 'Program Incharge',
-    'Coordinator', 'IT Head', 'IT Head', 'Content Creator', 'Communication Incharge',
+    'Coordinator', 'IT Head', 'IT Head', 'Content Creator', 'Content Creator', 'Communication Incharge',
   ]);
 });
 
@@ -839,7 +904,7 @@ test('public member directory switches between BS-year rosters', async ({ page }
       return originalFetch(input, init);
     };
   });
-  await page.goto(new URL('../../index.html', import.meta.url).href);
+  await openStandaloneSite(page);
   await page.locator('#site-header nav').getByRole('link', { name: 'Members', exact: true }).click();
   const yearSelect = page.getByLabel('Filter members by BS year');
   await expect(yearSelect).toHaveValue('2083');
@@ -1057,7 +1122,7 @@ test('mobile menu can open and navigate', async ({ page }) => {
 test('standalone navigation creates history and Back/Forward restore sections', async ({ page }) => {
   await page.route('https://fonts.googleapis.com/**', route => route.abort());
   await page.route('https://fonts.gstatic.com/**', route => route.abort());
-  await page.goto(new URL('../../index.html', import.meta.url).href);
+  await openStandaloneSite(page);
   await page.locator('#site-header nav').getByRole('link', { name: 'Events', exact: true }).click();
   await expect(page).toHaveURL(/#events$/);
   await page.locator('#site-header nav').getByRole('link', { name: 'Gallery', exact: true }).click();
@@ -1076,7 +1141,7 @@ test('standalone site collapses mobile navigation and fits narrow viewports', as
   await page.route('https://fonts.googleapis.com/**', route => route.abort());
   await page.route('https://fonts.gstatic.com/**', route => route.abort());
   await page.setViewportSize({ width: 320, height: 740 });
-  await page.goto(new URL('../../index.html', import.meta.url).href);
+  await openStandaloneSite(page);
 
   const menuButton = page.getByRole('button', { name: 'Toggle navigation menu' });
   const mobileMenu = page.locator('#mobile-menu');

@@ -8,14 +8,12 @@ from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from cryptography.fernet import Fernet
 from PIL import Image
 import pytest
 import yaml
 
 os.environ.setdefault("SECRET_KEY", "test-secret-key-with-at-least-32-characters")
 os.environ.setdefault("COOKIE_SECURE", "false")
-os.environ.setdefault("MFA_ENCRYPTION_KEY", Fernet.generate_key().decode("ascii"))
 
 from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
@@ -91,8 +89,21 @@ def setup_function():
     login_windows.clear()
     password_reset_windows.clear()
     password_reset_completion_windows.clear()
-    main_module.mfa_windows.clear()
     client.cookies.clear()
+
+
+def test_public_routes_serve_the_root_standalone_site():
+    for path in (
+        "/", "/about", "/committee", "/events", "/events/sample-event", "/gallery",
+        "/news", "/news/sample-announcement", "/contact", "/join", "/technology",
+    ):
+        response = client.get(path, follow_redirects=False)
+        assert response.status_code == 200
+        assert response.url.path == path
+        assert 'id="home"' in response.text
+        assert 'src="js/app.js' in response.text
+        if path.count("/") > 1:
+            assert '<base href="/">' in response.text
 
 
 def sign_in(email="admin@example.edu", role="administrator"):
@@ -116,34 +127,8 @@ def sign_in(email="admin@example.edu", role="administrator"):
     return response.json()["data"]["csrf_token"]
 
 
-def complete_login(response, login_client=client):
+def complete_login(response):
     assert response.status_code == 200
-    data = response.json()["data"]
-    if data.get("mfa_required"):
-        now = main_module.time.time()
-        if data.get("setup_required"):
-            secret = data["secret"]
-            at = now
-        else:
-            db = TestSession()
-            challenge_record = db.query(main_module.MfaLoginChallenge).filter_by(
-                token_hash=main_module._digest(data["challenge_token"])
-            ).one()
-            credential = db.query(main_module.AdminMfaCredential).filter_by(user_id=challenge_record.user_id).one()
-            secret = main_module.decrypt_secret(credential.secret_ciphertext, main_module.MFA_ENCRYPTION_KEY)
-            at = max(now, (credential.last_counter + 1) * 30 if credential.last_counter is not None else now)
-            db.close()
-        original_time = main_module.time.time
-        main_module.time.time = lambda: at
-        try:
-            code = main_module.make_totp_code(secret, at=at)
-            response = login_client.post(
-                "/api/v1/auth/mfa/verify",
-                json={"challenge_token": data["challenge_token"], "code": code},
-            )
-        finally:
-            main_module.time.time = original_time
-        assert response.status_code == 200
     return response
 
 
@@ -158,203 +143,6 @@ def log_in_existing(email):
     ))
     assert response.status_code == 200
     return response.json()["data"]["csrf_token"]
-
-
-def test_staff_login_requires_totp_and_consumes_recovery_codes_once():
-    db = TestSession()
-    role = db.query(Role).filter_by(name="administrator").one()
-    user = User(
-        email="mfa-admin@example.edu",
-        login_id="mfa-admin",
-        password_hash=PasswordHasher().hash("test-password-at-least-12"),
-        role="administrator",
-        role_id=role.id,
-    )
-    db.add(user)
-    db.commit()
-    db.close()
-
-    password_response = client.post(
-        "/api/v1/auth/login",
-        json={"login_id": "mfa-admin", "password": "test-password-at-least-12"},
-    )
-    challenge = password_response.json()["data"]
-    assert password_response.status_code == 200
-    assert challenge["mfa_required"] is True
-    assert challenge["setup_required"] is True
-    assert "ccrc_session" not in password_response.cookies
-    assert challenge["qr_code_data_uri"].startswith("data:image/png;base64,")
-
-    setup_code = main_module.make_totp_code(challenge["secret"])
-    setup_response = client.post(
-        "/api/v1/auth/mfa/verify",
-        json={"challenge_token": challenge["challenge_token"], "code": setup_code},
-    )
-    assert setup_response.status_code == 200
-    recovery_codes = setup_response.json()["data"]["recovery_codes"]
-    assert len(recovery_codes) == 10
-    assert setup_response.json()["data"]["user"]["login_id"] == "mfa-admin"
-
-    client.cookies.clear()
-    existing_challenge = client.post(
-        "/api/v1/auth/login",
-        json={"login_id": "mfa-admin", "password": "test-password-at-least-12"},
-    ).json()["data"]
-    assert existing_challenge["setup_required"] is False
-    assert "secret" not in existing_challenge
-    replay = client.post(
-        "/api/v1/auth/mfa/verify",
-        json={"challenge_token": existing_challenge["challenge_token"], "code": setup_code},
-    )
-    assert replay.status_code == 401
-
-    recovery_login = client.post(
-        "/api/v1/auth/mfa/verify",
-        json={"challenge_token": existing_challenge["challenge_token"], "code": recovery_codes[0]},
-    )
-    assert recovery_login.status_code == 200
-
-    client.cookies.clear()
-    next_challenge = client.post(
-        "/api/v1/auth/login",
-        json={"login_id": "mfa-admin", "password": "test-password-at-least-12"},
-    ).json()["data"]
-    reused_recovery = client.post(
-        "/api/v1/auth/mfa/verify",
-        json={"challenge_token": next_challenge["challenge_token"], "code": recovery_codes[0]},
-    )
-    assert reused_recovery.status_code == 401
-
-
-def test_legacy_staff_sessions_require_mfa_but_member_sessions_remain_valid():
-    db = TestSession()
-    staff_role = db.query(Role).filter_by(name="administrator").one()
-    member_role = db.query(Role).filter_by(name="member").one()
-    staff = User(
-        email="legacy-staff@example.edu",
-        login_id="legacy-staff",
-        password_hash=PasswordHasher().hash("test-password-at-least-12"),
-        role="administrator",
-        role_id=staff_role.id,
-    )
-    member = User(
-        email="mfa-exempt-member@example.edu",
-        login_id="mfa-exempt-member",
-        password_hash=PasswordHasher().hash("test-password-at-least-12"),
-        role="member",
-        role_id=member_role.id,
-    )
-    db.add_all([staff, member])
-    db.flush()
-    legacy_token = "pre-mfa-staff-session-token"
-    db.add(AdminSession(
-        token_hash=main_module._digest(legacy_token),
-        csrf_hash=main_module._digest("legacy-staff-csrf-token"),
-        user_id=staff.id,
-        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
-    ))
-    db.commit()
-    staff_id = staff.id
-    db.close()
-
-    client.cookies.set(main_module.SESSION_COOKIE, legacy_token)
-    assert client.get("/api/v1/auth/me").status_code == 401
-    db = TestSession()
-    assert db.query(AdminSession).filter_by(user_id=staff_id).count() == 0
-    db.close()
-
-    client.cookies.clear()
-    member_login = complete_login(client.post(
-        "/api/v1/auth/login",
-        json={"login_id": "mfa-exempt-member", "password": "test-password-at-least-12"},
-    ))
-    assert member_login.status_code == 200
-    assert member_login.json()["data"]["user"]["role"] == "member"
-    assert client.get("/api/v1/auth/me").status_code == 200
-
-
-def test_mfa_challenge_is_removed_after_five_invalid_codes():
-    db = TestSession()
-    role = db.query(Role).filter_by(name="administrator").one()
-    db.add(User(
-        email="locked-mfa-admin@example.edu",
-        login_id="locked-mfa-admin",
-        password_hash=PasswordHasher().hash("test-password-at-least-12"),
-        role="administrator",
-        role_id=role.id,
-    ))
-    db.commit()
-    db.close()
-
-    challenge = client.post(
-        "/api/v1/auth/login",
-        json={"login_id": "locked-mfa-admin", "password": "test-password-at-least-12"},
-    ).json()["data"]
-    for _ in range(5):
-        failed = client.post(
-            "/api/v1/auth/mfa/verify",
-            json={"challenge_token": challenge["challenge_token"], "code": "abcdef"},
-        )
-        assert failed.status_code == 401
-    expired = client.post(
-        "/api/v1/auth/mfa/verify",
-        json={"challenge_token": challenge["challenge_token"], "code": "abcdef"},
-    )
-    assert expired.status_code == 401
-    assert "ccrc_session" not in expired.cookies
-
-
-def test_super_administrator_can_reset_another_staff_factor_and_revoke_sessions():
-    csrf_token = sign_in("mfa-owner@example.edu", role="super_administrator")
-    db = TestSession()
-    role = db.query(Role).filter_by(name="administrator").one()
-    target = User(
-        email="mfa-target@example.edu",
-        login_id="mfa-target",
-        password_hash=PasswordHasher().hash("test-password-at-least-12"),
-        role="administrator",
-        role_id=role.id,
-    )
-    db.add(target)
-    db.commit()
-    target_id = target.id
-    owner_id = db.query(User).filter_by(login_id="mfa-owner").one().id
-    db.close()
-
-    target_client = TestClient(app)
-    target_login = complete_login(target_client.post(
-        "/api/v1/auth/login",
-        json={"login_id": "mfa-target", "password": "test-password-at-least-12"},
-    ), target_client)
-    assert target_login.status_code == 200
-    assert target_client.get("/api/v1/auth/me").status_code == 200
-
-    self_reset = client.post(
-        f"/api/v1/admin/users/{owner_id}/mfa/reset",
-        headers={"X-CSRF-Token": csrf_token},
-    )
-    assert self_reset.status_code == 409
-
-    reset = client.post(
-        f"/api/v1/admin/users/{target_id}/mfa/reset",
-        headers={"X-CSRF-Token": csrf_token},
-    )
-    assert reset.status_code == 200
-    assert reset.json()["data"]["sessions_revoked"] == 1
-    assert target_client.get("/api/v1/auth/me").status_code == 401
-
-    db = TestSession()
-    assert db.query(main_module.AdminMfaCredential).filter_by(user_id=target_id).count() == 0
-    assert db.query(main_module.MfaRecoveryCode).filter_by(user_id=target_id).count() == 0
-    assert db.query(ActivityLog).filter_by(action="reset_user_mfa").count() == 1
-    db.close()
-    target_client.cookies.clear()
-    reenrollment = client.post(
-        "/api/v1/auth/login",
-        json={"login_id": "mfa-target", "password": "test-password-at-least-12"},
-    ).json()["data"]
-    assert reenrollment["mfa_required"] is True
-    assert reenrollment["setup_required"] is True
 
 
 def test_membership_application_and_event_registration_do_not_require_email_codes(monkeypatch):
@@ -513,7 +301,7 @@ def test_super_administrator_creates_all_supported_roles_with_unique_user_ids_an
         logged_in = complete_login(login_client.post(
             "/api/v1/auth/login",
             json={"login_id": account["login_id"].upper(), "password": account_password},
-        ), login_client)
+        ))
         assert logged_in.status_code == 200
         assert logged_in.json()["data"]["user"]["role"] == account["role"]
         login_client.cookies.clear()
@@ -549,7 +337,7 @@ def test_super_administrator_password_change_audits_target_and_revokes_sessions(
     target_login = complete_login(target_client.post(
         "/api/v1/auth/login",
         json={"login_id": "managedadmin", "password": "Original-Password-2026!"},
-    ), target_client)
+    ))
     assert target_login.status_code == 200
     assert target_client.get("/api/v1/auth/me").status_code == 200
 
@@ -565,7 +353,7 @@ def test_super_administrator_password_change_audits_target_and_revokes_sessions(
     target_login = complete_login(target_client.post(
         "/api/v1/auth/login",
         json={"login_id": "managedadmin", "password": "Updated-Password-2026!"},
-    ), target_client)
+    ))
     assert target_login.status_code == 200
 
     db = TestSession()
@@ -1079,7 +867,7 @@ def test_assignable_executives_lists_only_active_non_deleted_accounts_for_assign
     assert response.json()["data"] == [{"id": active_executive_id, "email": "active-executive@example.edu"}]
 
 
-def test_admin_password_login_requires_mfa_before_session():
+def test_admin_password_login_issues_a_session():
     db = TestSession()
     admin_role = db.query(Role).filter_by(name="administrator").one()
     db.add(User(
@@ -1098,17 +886,12 @@ def test_admin_password_login_requires_mfa_before_session():
     )
 
     assert response.status_code == 200
-    challenge = response.json()["data"]
-    assert challenge["mfa_required"] is True
-    assert challenge["setup_required"] is True
-    assert "ccrc_session" not in response.cookies
-    session = complete_login(response)
-    assert session.json()["data"]["user"]["role"] == "administrator"
-    assert session.json()["data"]["csrf_token"]
-    assert "set-cookie" in session.headers
-    assert session.headers["cache-control"] == "no-store"
+    data = response.json()["data"]
+    assert data["user"]["role"] == "administrator"
+    assert data["csrf_token"]
+    assert "set-cookie" in response.headers
+    assert response.headers["cache-control"] == "no-store"
     admin_page = client.get("/admin/")
-    assert "Two-step verification" not in admin_page.text
     assert "script-src 'self'" in admin_page.headers["content-security-policy"]
     assert client.get("/api/v1/auth/me").status_code == 200
 
@@ -1561,10 +1344,6 @@ def test_alembic_migrates_a_fresh_database_and_seeds_rbac(tmp_path):
         assert connection.execute("select name from sqlite_master where type='table' and name='event_tasks'").fetchone()
         assert connection.execute("select name from sqlite_master where type='table' and name='event_approvals'").fetchone()
         assert connection.execute("select name from sqlite_master where type='table' and name='announcement_approvals'").fetchone()
-        assert connection.execute("select name from sqlite_master where type='table' and name='admin_mfa_credentials'").fetchone()
-        assert connection.execute("select name from sqlite_master where type='table' and name='mfa_login_challenges'").fetchone()
-        assert connection.execute("select name from sqlite_master where type='table' and name='mfa_recovery_codes'").fetchone()
-        assert "mfa_verified_at" in {column[1] for column in connection.execute("pragma table_info(admin_sessions)")}
         assert connection.execute("select bs_year, is_active from member_years order by bs_year").fetchall() == [(2082, 0), (2083, 1)]
         assert "bs_year" in {column[1] for column in connection.execute("pragma table_info(members)").fetchall()}
         assert connection.execute("select dflt_value from pragma_table_info('members') where name = 'bs_year'").fetchone()[0] == "'2083'"
@@ -1681,7 +1460,6 @@ def test_email_verification_migrations_preserve_existing_users_sessions_and_memb
     try:
         assert connection.execute("select version_num from alembic_version").fetchone()[0] == "0033_staff_session_mfa"
         assert connection.execute("select email_otp_verified from admin_sessions").fetchone()[0] == 0
-        assert connection.execute("select mfa_verified_at from admin_sessions").fetchone()[0] is None
         assert connection.execute("select email, email_verified_at from users where login_id = 'existing-admin'").fetchone() == (
             "admin@example.edu", "2025-01-02 03:04:05",
         )
@@ -2216,7 +1994,7 @@ def test_audit_chain_verification_accepts_new_activity_and_detects_modification(
     assert verify.json()["data"]["valid"] is False
 
 
-def test_super_admin_login_requires_mfa_and_reauthenticates_legacy_sessions():
+def test_super_admin_password_login_issues_session_without_email_challenge():
     db = TestSession()
     role = db.query(Role).filter_by(name="super_administrator").one()
     user = User(
@@ -2237,20 +2015,12 @@ def test_super_admin_login_requires_mfa_and_reauthenticates_legacy_sessions():
         "password": "Password-Only-Login-2026!",
     })
     assert login.status_code == 200
-    challenge = login.json()["data"]
-    assert challenge["mfa_required"] is True
-    assert challenge["setup_required"] is True
-    assert "ccrc_session" not in login.cookies
-    session = complete_login(login)
-    data = session.json()["data"]
+    data = login.json()["data"]
     assert data["user"]["role"] == "super_administrator"
     assert data["csrf_token"]
     assert "email_otp_required" not in data
     assert client.cookies.get(main_module.SESSION_COOKIE)
     assert client.get("/api/v1/auth/me").status_code == 200
-    db = TestSession()
-    assert db.query(AdminSession).filter_by(user_id=user_id).one().mfa_verified_at is not None
-    db.close()
     assert client.post("/api/v1/auth/email-otp/verify-admin-login", json={}).status_code == 404
     assert client.post("/api/v1/auth/email-otp/resend-admin-login", json={}).status_code == 404
 
@@ -2290,10 +2060,7 @@ def test_super_admin_login_requires_mfa_and_reauthenticates_legacy_sessions():
     db.commit()
     db.close()
     client.cookies.set(main_module.SESSION_COOKIE, legacy_token)
-    assert client.get("/api/v1/auth/me").status_code == 401
-    db = TestSession()
-    assert db.query(AdminSession).filter_by(token_hash=main_module._digest(legacy_token)).count() == 0
-    db.close()
+    assert client.get("/api/v1/auth/me").status_code == 200
 
 
 def test_admin_shell_requires_login_and_uses_session_invalidation():
@@ -2499,7 +2266,7 @@ def test_super_administrator_hard_deletion_revokes_auth_and_preserves_history():
         login = complete_login(account_client.post(
             "/api/v1/auth/login",
             json={"login_id": account_login_id, "password": "test-password-at-least-12"},
-        ), account_client)
+        ))
         assert login.status_code == 200
         assert account_client.get("/api/v1/auth/me").status_code == 200
 
@@ -2667,7 +2434,7 @@ def test_only_super_administrator_can_use_recovery_and_lower_role_password_chang
     lower_login = complete_login(lower_client.post(
         "/api/v1/auth/login",
         json={"login_id": "staff", "password": "Original-Staff-Password-2026!"},
-    ), lower_client)
+    ))
     assert lower_login.status_code == 200
     csrf_token = lower_login.json()["data"]["csrf_token"]
     change = lower_client.post(
@@ -2730,7 +2497,7 @@ def test_account_role_change_revokes_existing_sessions():
     login_response = complete_login(target_client.post(
         "/api/v1/auth/login",
         json={"login_id": "member.admin", "password": "test-password-at-least-12"},
-    ), target_client)
+    ))
     assert login_response.status_code == 200
     assert target_client.get("/api/v1/auth/me").status_code == 200
 
@@ -3942,8 +3709,10 @@ def test_technology_directory_contains_requested_fifty_entries_and_no_fake_video
     directory = javascript.split("const technologyData = [", 1)[1].split("].map(([name", 1)[0]
     entries = [line for line in directory.splitlines() if line.strip().startswith('["')]
     assert len(entries) == 50
-    gallery = javascript.split("const galleryData = [", 1)[1].split("];", 1)[0]
-    assert 'type: "video"' not in gallery
+    gallery = javascript.split("const galleryData = previewGalleryFiles.map", 1)[1].split("const announcementsData", 1)[0]
+    assert "const previewGalleryFiles = [" in javascript
+    assert "type: 'photo'" in gallery
+    assert "type: 'video'" not in gallery
     assert "youtube.com" not in gallery
 
 

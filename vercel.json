@@ -1,15 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "npm --prefix frontend ci",
-  "buildCommand": "npm --prefix frontend run build",
-  "outputDirectory": "frontend/dist",
+  "buildCommand": "node scripts/build-static-site.mjs",
+  "outputDirectory": "frontend/dist/site",
   "rewrites": [
     { "source": "/api/:path*", "destination": "https://ccrc-ebs.onrender.com/api/:path*" },
     { "source": "/media/:path*", "destination": "https://ccrc-ebs.onrender.com/media/:path*" },
-    { "source": "/assets/:path*", "destination": "https://ccrc-ebs.onrender.com/assets/:path*" },
+    { "source": "/admin", "destination": "https://ccrc-ebs.onrender.com/admin" },
     { "source": "/admin/:path*", "destination": "https://ccrc-ebs.onrender.com/admin/:path*" },
-    { "source": "/css/:path*", "destination": "https://ccrc-ebs.onrender.com/css/:path*" },
-    { "source": "/js/:path*", "destination": "https://ccrc-ebs.onrender.com/js/:path*" },
     { "source": "/s/:path*", "destination": "https://ccrc-ebs.onrender.com/s/:path*" },
     { "source": "/robots.txt", "destination": "https://ccrc-ebs.onrender.com/robots.txt" },
     { "source": "/sitemap.xml", "destination": "https://ccrc-ebs.onrender.com/sitemap.xml" },

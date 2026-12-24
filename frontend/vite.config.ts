@@ -14,10 +14,9 @@ export default defineConfig(({ mode }) => {
       proxy: {
         '/api': apiTarget,
         '/media': apiTarget,
-        '/assets': apiTarget,
         '/admin': apiTarget,
       },
     },
-    build: { sourcemap: false, target: 'es2022', assetsDir: 'build-assets' },
+    build: { outDir: 'dist/site', sourcemap: false, target: 'es2022', assetsDir: 'build-assets' },
   };
 });

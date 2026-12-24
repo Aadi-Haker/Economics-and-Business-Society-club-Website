@@ -3,7 +3,7 @@
 ## Requirements
 
 - Python 3.12 or newer (the dependency lock, production container, and CI use Python 3.12).
-- Node.js 24 and npm only for React frontend development and browser tests.
+- Node.js 24 and npm only for admin analytics builds and browser tests.
 - PostgreSQL and Redis for production; SQLite is supported for local development and tests.
 - Docker Compose v2 for the container stack.
 
@@ -17,7 +17,7 @@ py -3.12 -m venv .venv312
 .\.venv312\Scripts\python.exe -m pip install -r backend\requirements.lock
 ```
 
-Only when working on the separate React/Vite preview or running frontend tests, install its packages:
+Only when building admin analytics or running frontend tests, install the frontend tooling packages:
 
 ```powershell
 cd frontend
@@ -39,14 +39,14 @@ $env:ALLOWED_HOSTS = 'localhost,127.0.0.1,testserver'
 
 Open `http://127.0.0.1:8000` for the website's standalone `index.html` homepage. This is the normal local site; Vite is not needed to view it. If Windows reports `[WinError 10013]` when Uvicorn binds to port 8000, or if that port is already occupied, retry with a free port such as 8001 by changing `--port 8000` to `--port 8001`; then open `http://127.0.0.1:8001` and its API docs at `http://127.0.0.1:8001/docs`. Do not stop an existing process unless you know it is the server you started.
 
-For React frontend development only, start the optional Vite preview in another terminal:
+To preview the root `index.html` website through Vite in another terminal:
 
 ```powershell
 cd frontend
 npm run dev
 ```
 
-The preview runs at `http://127.0.0.1:5173` and has a different homepage; use the API port you started (8000 by default) for the normal website.
+The preview runs at `http://127.0.0.1:5173` and serves the same root `index.html` as FastAPI, with local CSS, JavaScript, and image assets. API-backed content uses the API proxy when FastAPI is running; static fallbacks remain available without it. The React public page is retained only for the legacy browser-test harness (`npm run dev:react`).
 
 Create the first super-administrator after migrations, in a third terminal from the repository root. Set the same `DATABASE_URL` and `SECRET_KEY` values there:
 
@@ -66,7 +66,7 @@ Copy `.env.local.example` to `.env.local`, replace `POSTGRES_PASSWORD` and `SECR
 docker compose --env-file .env.local up --build
 ```
 
-Compose builds the React production site and starts PostgreSQL, Redis, FastAPI, and Nginx. The API applies migrations before it starts. Open `http://localhost:8080`, then create the first super-administrator with:
+Compose serves the root static website, builds the admin analytics bundle, and starts PostgreSQL, Redis, FastAPI, and Nginx. The API applies migrations before it starts. Open `http://localhost:8080`, then create the first super-administrator with:
 
 ```powershell
 docker compose --env-file .env.local exec api python -m backend.app.create_admin

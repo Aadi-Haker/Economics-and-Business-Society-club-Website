@@ -1,10 +1,10 @@
 [build]
-  base = "frontend"
-  command = "npm ci && npm run build"
-  publish = "dist"
+  base = "."
+  command = "node scripts/build-static-site.mjs"
+  publish = "frontend/dist/site"
 
 [build.environment]
-  NODE_VERSION = "22"
+  NODE_VERSION = "24"
 
 [[redirects]]
   from = "/api/*"
@@ -15,12 +15,6 @@
 [[redirects]]
   from = "/media/*"
   to = "https://ccrc-ebs.onrender.com/media/:splat"
-  status = 200
-  force = true
-
-[[redirects]]
-  from = "/assets/*"
-  to = "https://ccrc-ebs.onrender.com/assets/:splat"
   status = 200
   force = true
 
@@ -36,17 +30,6 @@
   status = 200
   force = true
 
-[[redirects]]
-  from = "/css/*"
-  to = "https://ccrc-ebs.onrender.com/css/:splat"
-  status = 200
-  force = true
-
-[[redirects]]
-  from = "/js/*"
-  to = "https://ccrc-ebs.onrender.com/js/:splat"
-  status = 200
-  force = true
 
 [[redirects]]
   from = "/s/*"

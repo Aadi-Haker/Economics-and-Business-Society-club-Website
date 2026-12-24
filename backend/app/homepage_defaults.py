@@ -19,14 +19,14 @@ DEFAULT_HOMEPAGE_SECTIONS = [
         "image_url": None, "image_alt": "", "primary_cta_label": "", "primary_cta_url": None,
         "secondary_cta_label": "", "secondary_cta_url": None,
         "cards": [
-            {"title": "Community Service", "body": "Health camps, blood donation drives, and relief support for underserved families."},
-            {"title": "Youth Leadership", "body": "Public speaking, project management, and mentorship programs for emerging leaders."},
-            {"title": "Green & Clean Drives", "body": "Tree plantation, river cleanups, and sustainability awareness across neighborhoods."},
-            {"title": "Education & Literacy", "body": "Book donations, digital literacy sessions, and career counseling for students."},
+            {"title": "Blood Donation", "body": "Community health camps and voluntary blood donation drives.", "image_url": "/assets/blood%20Donation.jpeg", "image_alt": "Blood donation initiative"},
+            {"title": "Shark Tank", "body": "Student-led pitching for innovative business ideas.", "image_url": "/assets/shark%20tank.jpeg", "image_alt": "Shark Tank initiative"},
+            {"title": "Entrepreneurial Boot Camp", "body": "Practical workshops for startup thinking, skills, and leadership.", "image_url": "/assets/bootcamp.jpeg", "image_alt": "Entrepreneurial boot camp"},
+            {"title": "CCRC Fest Donation Program", "body": "Fundraising and donation support for CCRC community initiatives.", "image_url": "/assets/fest.jpeg", "image_alt": "CCRC fest donation program"},
         ],
     },
     {
-        "key": "stats", "visible": True, "order": 3, "eyebrow": "",
+        "key": "stats", "visible": True, "order": 4, "eyebrow": "",
         "title": "", "body": "", "image_url": None, "image_alt": "", "primary_cta_label": "",
         "primary_cta_url": None, "secondary_cta_label": "", "secondary_cta_url": None,
         "cards": [
@@ -37,19 +37,19 @@ DEFAULT_HOMEPAGE_SECTIONS = [
         ],
     },
     {
-        "key": "events", "visible": True, "order": 4, "eyebrow": "Club Calendar",
+        "key": "events", "visible": True, "order": 5, "eyebrow": "Club Calendar",
         "title": "Upcoming Events", "body": "", "image_url": None, "image_alt": "",
         "primary_cta_label": "View All Events →", "primary_cta_url": "/events",
         "secondary_cta_label": "", "secondary_cta_url": None, "cards": [],
     },
     {
-        "key": "news", "visible": True, "order": 5, "eyebrow": "Society updates",
+        "key": "news", "visible": True, "order": 6, "eyebrow": "Society updates",
         "title": "Latest Announcements", "body": "", "image_url": None, "image_alt": "",
         "primary_cta_label": "View all updates →", "primary_cta_url": "/news",
         "secondary_cta_label": "", "secondary_cta_url": None, "cards": [],
     },
     {
-        "key": "patron", "visible": True, "order": 6, "eyebrow": "From classroom theory to real-world impact.",
+        "key": "patron", "visible": True, "order": 7, "eyebrow": "From classroom theory to real-world impact.",
         "title": "A Message from Our Patron",
         "body": "Dear Members,\n\nEconomics and business are not just subjects in a textbook. They shape the price of the food we eat, the jobs we hope to find, and the choices nations make every day. The Economics and Business Society exists to help you see these forces clearly and to learn to act on them wisely.\n\nHere, I encourage you to ask difficult questions, debate with respect, and test ideas outside the classroom. Whether you are running a mock startup, analysing a market trend or simply curious about why things cost what they do, you are building habits of thinking that will serve you in any career you choose.\n\nTo our new members: you do not need to be an expert to join, only willing to learn. To our returning members: I encourage you to mentor, lead and inspire those who follow.\n\nI look forward to seeing your ideas, your enterprise and your growth throughout the year.",
         "image_url": "/assets/Sir.jpeg", "image_alt": "Our Patron",
@@ -57,7 +57,7 @@ DEFAULT_HOMEPAGE_SECTIONS = [
         "secondary_cta_url": None, "cards": [],
     },
     {
-        "key": "members", "visible": True, "order": 7, "eyebrow": "Leadership",
+        "key": "members", "visible": True, "order": 8, "eyebrow": "Leadership",
         "title": "Meet the Team (Board of Directors)",
         "body": "Dedicated leaders guiding our club's vision, projects, and community partnerships. Click a portrait to see their role details.",
         "image_url": None, "image_alt": "", "primary_cta_label": "Meet the committee →", "primary_cta_url": "/committee",

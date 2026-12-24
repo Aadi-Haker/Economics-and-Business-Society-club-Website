@@ -17,8 +17,6 @@ services:
         value: production
       - key: SECRET_KEY
         generateValue: true
-      - key: MFA_ENCRYPTION_KEY
-        sync: false
       - key: COOKIE_SECURE
         value: "true"
       - key: COOKIE_SAMESITE

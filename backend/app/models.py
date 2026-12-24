@@ -143,47 +143,10 @@ class AdminSession(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     csrf_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    mfa_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     user: Mapped[User] = relationship()
-
-
-class AdminMfaCredential(Base):
-    __tablename__ = "admin_mfa_credentials"
-    __table_args__ = (UniqueConstraint("user_id", name="uq_admin_mfa_credentials_user_id"),)
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    secret_ciphertext: Mapped[str] = mapped_column(String(512), nullable=False)
-    enabled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    last_counter: Mapped[int | None] = mapped_column(BigInteger)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-
-
-class MfaLoginChallenge(Base):
-    __tablename__ = "mfa_login_challenges"
-    __table_args__ = (UniqueConstraint("token_hash", name="uq_mfa_login_challenges_token_hash"),)
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    setup_secret_ciphertext: Mapped[str | None] = mapped_column(String(512))
-    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-
-
-class MfaRecoveryCode(Base):
-    __tablename__ = "mfa_recovery_codes"
-    __table_args__ = (UniqueConstraint("code_hash", name="uq_mfa_recovery_codes_code_hash"),)
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 class PasswordResetToken(Base):

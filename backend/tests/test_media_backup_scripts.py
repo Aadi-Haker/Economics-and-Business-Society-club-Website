@@ -15,15 +15,25 @@ def test_static_hosting_configs_parse_and_preserve_api_proxy_routes():
     vercel = json.loads((REPOSITORY_ROOT / "vercel.json").read_text(encoding="utf-8"))
     netlify = tomllib.loads((REPOSITORY_ROOT / "netlify.toml").read_text(encoding="utf-8"))
 
-    assert vercel["outputDirectory"] == "frontend/dist"
+    assert vercel["buildCommand"] == "node scripts/build-static-site.mjs"
+    assert vercel["outputDirectory"] == "frontend/dist/site"
     assert vercel["rewrites"][0]["source"] == "/api/:path*"
     assert vercel["rewrites"][-1]["destination"] == "/index.html"
     api_headers = next(rule["headers"] for rule in vercel["headers"] if rule["source"] == "/api/:path*")
     assert {header["key"]: header["value"] for header in api_headers}["x-vercel-enable-rewrite-caching"] == "0"
-    assert netlify["build"]["base"] == "frontend"
-    assert netlify["build"]["publish"] == "dist"
+    assert netlify["build"]["base"] == "."
+    assert netlify["build"]["command"] == "node scripts/build-static-site.mjs"
+    assert netlify["build"]["publish"] == "frontend/dist/site"
     assert netlify["redirects"][0]["from"] == "/api/*"
     assert netlify["redirects"][-1]["to"] == "/index.html"
+
+
+def test_nginx_image_uses_the_root_relative_static_site_build():
+    dockerfile = (REPOSITORY_ROOT / "frontend" / "Dockerfile").read_text(encoding="utf-8")
+
+    assert "COPY scripts/build-static-site.mjs ./scripts/build-static-site.mjs" in dockerfile
+    assert "RUN node scripts/build-static-site.mjs" in dockerfile
+    assert "COPY --from=admin-assets /app/frontend/dist/site/ /usr/share/nginx/html/" in dockerfile
 
 
 def _write_archive(path: Path, entries: list[tuple[str, bytes, str]]) -> None:

@@ -43,5 +43,14 @@ These are external deployment checks, not assertions that the unavailable system
 - Backend: all `165` tests passed, including User ID-only staff login, rejection of staff recovery-email login, retained legacy sessions, event categories, scheduled visibility/approval, dashboard counters, and the additive migration to `0031`.
 - Playwright: all `85` tests passed, including Super Admin dashboard navigation, error/retry rendering, mobile sidebar, and upcoming/ongoing/past event views. Browser API routes are mostly stubbed; Vite reported refused requests to `127.0.0.1:8000`, so no live browser-to-backend integration was verified.
 - `npm run build`, `node --check admin/admin.js`, `node --check js/app.js`, and targeted whitespace checks passed. Docker, live PostgreSQL/Redis/SMTP, TLS, deployment, and restore were not run.
-- Refreshed `deliverables/CCRC-EBS-production-ready-2026-12-22.zip` to 205 entries; it has no duplicate or corrupt paths, required source hashes match, and checked secret/database/build-cache exclusions are absent.
-- This follow-up adds the CCRC dashboard and additive event migration; it does not claim production readiness or staff TOTP support.
+- The source release archive contained 205 entries at that earlier follow-up; see the current authentication-flow removal section below for the refreshed archive.
+- This follow-up adds the CCRC dashboard and additive event migration; it does not claim production readiness.
+
+## Current authentication-flow removal — 2026-12-22
+
+- Backend: all `166` tests passed; the only warning was the existing FastAPI/OpenTelemetry deprecation.
+- Playwright: all `85` tests passed. The API proxy emitted expected connection-refused warnings because no backend server was started for the browser suite.
+- Public/admin TypeScript and Vite production builds, JavaScript syntax checks, Compose configuration, Alembic head (`0033_staff_session_mfa`), and `git diff --check` passed.
+- Refreshed `deliverables/CCRC-EBS-production-ready-2026-12-22.zip` to 203 entries; archive CRC and duplicate-path checks passed, removed source/test files are absent, and the preserved migration is included.
+- `npm audit` reported zero vulnerabilities. `pip-audit` was not rerun in this removal pass; the prior audit report records `Pillow 13.0.0` / `CVE-2026-137940` as unresolved.
+- Live PostgreSQL/Redis/SMTP, hosted HTTPS, Docker image build, external backup restoration, and production login were not tested. Historical applied migration files and database data remain unchanged.

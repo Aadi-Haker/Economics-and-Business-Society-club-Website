@@ -8,7 +8,7 @@
   <meta property="og:title" content="CCRC Economics and Business Society" />
   <meta property="og:description" content="Learn practical skills, share ideas and build confidence alongside your peers." />
   <meta property="og:type" content="website" />
-  <link rel="icon" href="/assets/CCRCLogo.webp" type="image/webp" />
+  <link rel="icon" href="assets/CCRCLogo.webp" type="image/webp" />
   <title>Economics And Business Society | Official Website</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -377,26 +377,32 @@
           </div>
           <div data-home-cards="values" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
             <div class="p-7 rounded-2xl bg-slate-50 border border-slate-100 hover:border-blue-200 transition">
-              <div class="w-12 h-12 rounded-xl bg-blue-900 text-amber-400 flex items-center justify-center text-2xl mb-5">🤝</div>
-              <h3 class="text-lg font-bold text-slate-900 mb-2">Community Service</h3>
-              <p class="text-sm text-slate-600">Health camps, blood donation drives, and relief support for underserved families.</p>
+              <img src="assets/blood%20Donation.jpeg" alt="Blood donation initiative" class="w-full h-36 object-cover rounded-xl mb-5" loading="lazy">
+              <h3 class="text-lg font-bold text-slate-900 mb-2">Blood Donation</h3>
+              <p class="text-sm text-slate-600">Community health camps and voluntary blood donation drives.</p>
             </div>
             <div class="p-7 rounded-2xl bg-slate-50 border border-slate-100 hover:border-blue-200 transition">
-              <div class="w-12 h-12 rounded-xl bg-blue-900 text-amber-400 flex items-center justify-center text-2xl mb-5">🚀</div>
-              <h3 class="text-lg font-bold text-slate-900 mb-2">Youth Leadership</h3>
-              <p class="text-sm text-slate-600">Public speaking, project management, and mentorship programs for emerging leaders.</p>
+              <img src="assets/shark%20tank.jpeg" alt="Shark Tank initiative" class="w-full h-36 object-cover rounded-xl mb-5" loading="lazy">
+              <h3 class="text-lg font-bold text-slate-900 mb-2">Shark Tank</h3>
+              <p class="text-sm text-slate-600">Student-led pitching for innovative business ideas.</p>
             </div>
             <div class="p-7 rounded-2xl bg-slate-50 border border-slate-100 hover:border-blue-200 transition">
-              <div class="w-12 h-12 rounded-xl bg-blue-900 text-amber-400 flex items-center justify-center text-2xl mb-5">🌱</div>
-              <h3 class="text-lg font-bold text-slate-900 mb-2">Green & Clean Drives</h3>
-              <p class="text-sm text-slate-600">Tree plantation, river cleanups, and sustainability awareness across neighborhoods.</p>
+              <img src="assets/bootcamp.jpeg" alt="Entrepreneurial boot camp" class="w-full h-36 object-cover rounded-xl mb-5" loading="lazy">
+              <h3 class="text-lg font-bold text-slate-900 mb-2">Entrepreneurial Boot Camp</h3>
+              <p class="text-sm text-slate-600">Practical workshops for startup thinking, skills, and leadership.</p>
             </div>
             <div class="p-7 rounded-2xl bg-slate-50 border border-slate-100 hover:border-blue-200 transition">
-              <div class="w-12 h-12 rounded-xl bg-blue-900 text-amber-400 flex items-center justify-center text-2xl mb-5">📚</div>
-              <h3 class="text-lg font-bold text-slate-900 mb-2">Education & Literacy</h3>
-              <p class="text-sm text-slate-600">Book donations, digital literacy sessions, and career counseling for students.</p>
+              <img src="assets/fest.jpeg" alt="CCRC fest donation program" class="w-full h-36 object-cover rounded-xl mb-5" loading="lazy">
+              <h3 class="text-lg font-bold text-slate-900 mb-2">CCRC Fest Donation Program</h3>
+              <p class="text-sm text-slate-600">Fundraising and donation support for CCRC community initiatives.</p>
             </div>
           </div>
+        </div>
+      </div>
+
+      <div class="py-7 bg-blue-950 text-white" data-home-section="stats">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div data-home-stats class="grid grid-cols-2 lg:grid-cols-4 text-center divide-x divide-white/20"></div>
         </div>
       </div>
 
@@ -579,7 +585,7 @@
                    class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm focus:outline-none focus:border-blue-800">
             <label class="sr-only" for="member-year-filter">Filter members by BS year</label>
             <select id="member-year-filter" aria-label="Filter members by BS year" class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm">
-              <option value="2082">BS 2083</option>
+              <option value="2083" selected>BS 2083 · Current</option>
             </select>
             <select id="member-filter" class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm">
               <option value="all">All Positions</option>
@@ -650,6 +656,13 @@
           <h2 class="text-3xl font-bold text-slate-900 mb-6">More society updates</h2>
           <div data-cms-grid class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
         </div>
+      </div>
+    </section>
+
+    <section id="announcement-detail" class="page-section py-16" aria-live="polite">
+      <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+        <a href="#news" class="text-blue-800 font-semibold hover:underline">← Back to News</a>
+        <div id="announcement-detail-content" class="mt-6" role="status">Loading announcement…</div>
       </div>
     </section>
 

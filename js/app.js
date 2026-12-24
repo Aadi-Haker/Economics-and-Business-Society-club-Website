@@ -1,5 +1,18 @@
-// Event cards are populated only from the public events API.
-const eventsData = [];
+// Published records keep the standalone preview useful when no API server is available.
+const eventsData = [{
+  slug: 'shark-tank-4890b7c6',
+  title: 'Shark Tank',
+  description: 'Shark Tank (2082/83): A business pitch competition that provides students with a platform to present their innovative business ideas and entrepreneurial concepts to a panel of experienced judges. It encourages creativity, critical thinking, business skills, and helps students gain valuable feedback and exposure to the startup ecosystem.',
+  starts_at: '2026-11-22T20:49:00',
+  event_category: 'General',
+  date: 'November 22, 2026',
+  time: '8:49 PM',
+  location: 'ccrc',
+  category: 'past',
+  image: 'assets/shark%20tank.jpeg',
+  registration_open: true,
+  remaining_capacity: null
+}];
 
 // Keep this manifest in sync with assets/members; static pages cannot enumerate asset folders.
 const membersData = [
@@ -14,22 +27,50 @@ const membersData = [
   { name: "Aryan Jayswal", role: "Coordinator", image: "assets/members/coordinator.jpeg" },
   { name: "Yash Sharma", role: "IT Head", image: "assets/members/it head.jpeg" },
   { name: "Ashutosh Khatri", role: "IT Head", image: "assets/members/it head(2).jpeg" },
+  { name: "Jenisha Neupane", role: "Content Creator", image: "assets/members/jenisha.jpeg" },
   // { name: "Ezra Kalikote", role: "Content Creator", image: "assets/members/content creator.jpeg" },
   { name: "Rocky Jaiswal", role: "Content Creator", image: "assets/members/content creator(2).jpeg" },
   { name: "Ankush Kr. Singh", role: "Communication Incharge", image: "assets/members/communication incharge.jpeg" },
   // { name: "Arpit Karki", role: "Advisor", image: "assets/members/advisor.jpeg" }
 ];
+const standaloneMembersData = membersData.map(member => ({ ...member }));
 
-const galleryData = [
-  { type: "photo", title: "CCRC Economics and Business Society members", url: "assets/group.jpeg" }
+const previewGalleryFiles = [
+  "WhatsApp Image 2026-12-19 at 1.37.17 PM.jpeg",
+  "WhatsApp Image 2026-12-19 at 1.37.18 PM (1).jpeg",
+  "WhatsApp Image 2026-12-19 at 1.37.18 PM.jpeg",
+  "WhatsApp Image 2026-12-19 at 1.37.21 PM (1).jpeg",
+  "WhatsApp Image 2026-12-19 at 1.37.21 PM.jpeg",
+  "WhatsApp Image 2026-12-19 at 1.37.22 PM.jpeg",
+  "WhatsApp Image 2026-12-19 at 1.37.23 PM.jpeg",
+  "WhatsApp Image 2026-12-19 at 1.37.25 PM.jpeg",
+  "WhatsApp Image 2026-12-19 at 1.37.26 PM (1).jpeg",
+  "WhatsApp Image 2026-12-19 at 1.37.26 PM.jpeg",
+  "WhatsApp Image 2026-12-19 at 1.37.28 PM (1).jpeg",
+  "WhatsApp Image 2026-12-19 at 1.37.28 PM.jpeg",
+  "WhatsApp Image 2026-12-19 at 1.37.30 PM.jpeg",
+  "WhatsApp Image 2026-12-19 at 1.37.31 PM.jpeg",
+  "WhatsApp Image 2026-12-19 at 1.37.33 PM.jpeg",
+  "WhatsApp Image 2026-12-19 at 1.37.34 PM.jpeg",
+  "WhatsApp Image 2026-12-19 at 1.37.35 PM.jpeg",
+  "WhatsApp Image 2026-12-19 at 1.37.37 PM (1).jpeg",
+  "WhatsApp Image 2026-12-19 at 1.37.37 PM.jpeg",
+  "WhatsApp Image 2026-12-19 at 1.38.31 PM.jpeg"
 ];
+const galleryData = previewGalleryFiles.map((file, index) => ({
+  type: 'photo',
+  title: `Shark Tank event moment ${index + 1}`,
+  category: 'shark-tank-4890b7c6',
+  url: encodeURI(`assets/Events/${file}`)
+}));
 const announcementsData = [];
 let activeGalleryType = 'all';
-let galleryTotal = 1;
+let galleryTotal = galleryData.length;
 let announcementsTotal = 0;
 let activeMemberYear = 2083;
-let homeMembersData = null;
+let homeMembersData = [...membersData];
 let memberLoadSequence = 0;
+const previewSubmissions = [];
 let newsSearchTimer;
 let gallerySearchTimer;
 let activeEventDetailSlug = '';
@@ -307,7 +348,7 @@ async function loadEventGallery(eventSlug, append = false) {
   }
   const params = new URLSearchParams({ category: eventSlug, offset: String(offset), limit: '30' });
   try {
-    const response = await fetch(`/api/v1/gallery?${params}`);
+    const response = await requestApi(`/api/v1/gallery?${params}`);
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.detail || 'Event gallery media could not be loaded.');
     if (sequence !== eventGalleryLoadSequence || activeEventDetailSlug !== eventSlug) return;
@@ -324,7 +365,11 @@ async function loadEventGallery(eventSlug, append = false) {
     eventGalleryTotal = Number(result.pagination?.total) || 0;
     renderEventDetail(eventSlug);
   } catch (_) {
-    if (sequence === eventGalleryLoadSequence && activeEventDetailSlug === eventSlug) renderEventDetail(eventSlug);
+    if (sequence === eventGalleryLoadSequence && activeEventDetailSlug === eventSlug) {
+      eventGalleryData = galleryData.filter(item => String(item.category || '').toLowerCase() === String(eventSlug).toLowerCase());
+      eventGalleryTotal = eventGalleryData.length;
+      renderEventDetail(eventSlug);
+    }
   }
 }
 
@@ -510,7 +555,7 @@ async function loadGallery(filter = activeGalleryType, append = false) {
   if (category && category !== 'all') params.set('category', category);
   if (filter !== 'all') params.set('type', filter);
   try {
-    const response = await fetch(`/api/v1/gallery?${params}`);
+    const response = await requestApi(`/api/v1/gallery?${params}`);
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.detail || 'Gallery media could not be loaded.');
     const records = result.data.map(item => ({
@@ -536,7 +581,7 @@ async function loadGallery(filter = activeGalleryType, append = false) {
 
 async function loadGalleryCategories() {
   try {
-    const response = await fetch('/api/v1/gallery/categories');
+    const response = await requestApi('/api/v1/gallery/categories');
     if (!response.ok) return;
     const result = await response.json();
     const categoryFilter = document.getElementById('gallery-category-filter');
@@ -639,7 +684,7 @@ async function loadAnnouncements(append = false) {
   if (search) params.set('search', search);
   if (category && category !== 'all') params.set('category', category);
   try {
-    const response = await fetch(`/api/v1/announcements?${params}`);
+    const response = await requestApi(`/api/v1/announcements?${params}`);
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.detail || 'Announcements could not be loaded.');
     if (append) announcementsData.push(...result.data);
@@ -655,7 +700,7 @@ async function loadAnnouncements(append = false) {
 
 async function loadAnnouncementCategories() {
   try {
-    const response = await fetch('/api/v1/announcements/categories');
+    const response = await requestApi('/api/v1/announcements/categories');
     if (!response.ok) return;
     const result = await response.json();
     const categoryFilter = document.getElementById('news-category-filter');
@@ -665,13 +710,43 @@ async function loadAnnouncementCategories() {
   }
 }
 
+async function openAnnouncementDetail(slug) {
+  const content = document.getElementById('announcement-detail-content');
+  if (!content) return;
+  content.textContent = 'Loading announcement…';
+  content.setAttribute('aria-busy', 'true');
+  navigateTo('announcement-detail');
+  try {
+    const response = await requestApi(`/api/v1/announcements/${encodeURIComponent(slug)}`);
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.data || typeof result.data.title !== 'string') {
+      throw new Error('Announcement could not be loaded.');
+    }
+    const article = createAnnouncementCard(result.data);
+    const details = article.querySelector('details');
+    if (details) details.open = true;
+    content.replaceChildren(article);
+  } catch (_) {
+    content.textContent = 'This announcement is unavailable. Please return to News and try again later.';
+  } finally {
+    content.setAttribute('aria-busy', 'false');
+  }
+}
+
 // Forms Handling
 async function submitJson(path, payload) {
-  const response = await fetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
+  if (!(await ensureApiAvailable())) return savePreviewSubmission(path);
+  let response;
+  try {
+    response = await requestApi(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  } catch (error) {
+    if (error instanceof TypeError) return savePreviewSubmission(path);
+    throw error;
+  }
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
     const detail = result.detail;
@@ -747,7 +822,9 @@ async function handleFullJoin(e) {
   button.disabled = true;
   try {
     const result = await submitJson('/api/v1/applications', payload);
-    displayFormMessage(msg, `Application stored successfully. Your reference ID is ${result.data.application_id}. Save it to check your application status.`, true);
+    displayFormMessage(msg, result.preview_only
+      ? `Preview only: this application was not sent to CCRC EBS. Reference ID: ${result.data.application_id}.`
+      : `Application stored successfully. Your reference ID is ${result.data.application_id}. Save it to check your application status.`, true);
     document.getElementById('application-track-id').value = result.data.application_id;
     document.getElementById('application-tracker').open = true;
     e.target.reset();
@@ -792,7 +869,9 @@ async function handleContactForm(e) {
   button.disabled = true;
   try {
     const result = await submitJson('/api/v1/contact', payload);
-    displayFormMessage(msg, `Message stored. Your reference number is ${result.data.reference_id}.`, true);
+    displayFormMessage(msg, result.preview_only
+      ? `Preview only: this message was not sent to CCRC EBS. Reference number: ${result.data.reference_id}.`
+      : `Message stored. Your reference number is ${result.data.reference_id}.`, true);
     form.reset();
     resetEmailValidation(form);
     form.querySelectorAll('[aria-invalid="true"]').forEach(control => control.removeAttribute('aria-invalid'));
@@ -816,7 +895,11 @@ function showContactFieldError(form, field, message) {
 }
 
 async function loadContactChallenge(form) {
-  const response = await fetch('/api/v1/contact/challenge', { headers: { Accept: 'application/json' } });
+  if (!(await ensureApiAvailable())) {
+    form.elements.submit_token.value = 'standalone-preview';
+    return;
+  }
+  const response = await requestApi('/api/v1/contact/challenge', { headers: { Accept: 'application/json' } });
   const result = await response.json().catch(() => ({}));
   if (!response.ok || !result.data?.submit_token) throw new Error('Form protection is unavailable. Please refresh the page.');
   form.elements.submit_token.value = result.data.submit_token;
@@ -863,7 +946,9 @@ async function handleEventRegistration(e, eventSlug) {
       stream: form.elements.stream.value,
       phone: form.elements.phone.value || null
     });
-    message.textContent = `Registration confirmed. Your reference is ${result.data.reference_id}.`;
+    message.textContent = result.preview_only
+      ? `Preview only: this registration was not sent to CCRC EBS. Reference: ${result.data.reference_id}.`
+      : `Registration confirmed. Your reference is ${result.data.reference_id}.`;
     message.classList.add('text-green-700');
     form.reset();
     resetEmailValidation(form);
@@ -882,8 +967,15 @@ async function trackApplication() {
     displayFormMessage(message, 'Enter the application reference ID first.', false);
     return;
   }
+  if (!(await ensureApiAvailable())) {
+    const previewRecord = getPreviewSubmissions().find(item => item.reference_id === reference && item.type === 'application');
+    displayFormMessage(message, previewRecord
+      ? 'Preview only: this application was not sent to CCRC EBS.'
+      : 'No matching local preview submission was found.', !!previewRecord);
+    return;
+  }
   try {
-    const response = await fetch(`/api/v1/applications/${encodeURIComponent(reference)}/status`);
+    const response = await requestApi(`/api/v1/applications/${encodeURIComponent(reference)}/status`);
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.detail || 'Application status could not be found.');
     displayFormMessage(message, `Application status: ${result.data.status}.`, true);
@@ -895,8 +987,8 @@ async function trackApplication() {
 async function loadPublicContent() {
   try {
     const [eventsResponse, yearsResponse] = await Promise.all([
-      fetch('/api/v1/events?period=all&limit=100'),
-      fetch('/api/v1/member-years').catch(() => null)
+      requestApi('/api/v1/events?period=all&limit=100'),
+      requestApi('/api/v1/member-years').catch(() => null)
     ]);
     if (!eventsResponse.ok) throw new Error('Public content could not be loaded');
     const eventsResult = await eventsResponse.json();
@@ -915,7 +1007,7 @@ async function loadPublicContent() {
         return option;
       }));
     }
-    const membersResponse = await fetch(`/api/v1/members?limit=100&bs_year=${activeMemberYear}`);
+    const membersResponse = await requestApi(`/api/v1/members?limit=100&bs_year=${activeMemberYear}`);
     if (!membersResponse.ok) throw new Error('Member directory could not be loaded');
     const membersResult = await membersResponse.json();
     eventsData.splice(0, eventsData.length, ...eventsResult.data.map(item => {
@@ -952,6 +1044,12 @@ async function loadPublicContent() {
     renderHomeEvents();
     renderMembers();
     renderHomeMembers();
+    loadHomepageStats(document.querySelector('[data-home-stats]'), [
+      { title: 'Committee members', metric: 'members' },
+      { title: 'Upcoming events', metric: 'events' },
+      { title: 'Gallery moments', metric: 'gallery' },
+      { title: 'Society established', body: '2025', metric: 'manual' },
+    ]);
     await Promise.all([loadGalleryCategories(), loadGallery('all'), loadAnnouncementCategories(), loadAnnouncements()]);
   } catch (_) {
     // Keep the original editorial content available if the API is unreachable.
@@ -959,8 +1057,15 @@ async function loadPublicContent() {
     renderHomeEvents();
     renderMembers();
     renderHomeMembers();
+    loadHomepageStats(document.querySelector('[data-home-stats]'), [
+      { title: 'Committee members', metric: 'members' },
+      { title: 'Upcoming events', metric: 'events' },
+      { title: 'Gallery moments', metric: 'gallery' },
+      { title: 'Society established', body: '2025', metric: 'manual' },
+    ]);
     await Promise.all([loadGalleryCategories(), loadGallery('all'), loadAnnouncementCategories(), loadAnnouncements()]);
   }
+  restorePublicDeepLink();
 }
 
 async function loadMembersForYear(year) {
@@ -968,7 +1073,12 @@ async function loadMembersForYear(year) {
   const container = document.getElementById('members-grid');
   if (container) container.innerHTML = '<p class="member-empty">Loading members…</p>';
   try {
-    const response = await fetch(`/api/v1/members?limit=100&bs_year=${encodeURIComponent(year)}`);
+    if (!(await ensureApiAvailable())) {
+      membersData.splice(0, membersData.length, ...(year === 2083 ? standaloneMembersData.map(member => ({ ...member })) : []));
+      renderMembers();
+      return;
+    }
+    const response = await requestApi(`/api/v1/members?limit=100&bs_year=${encodeURIComponent(year)}`);
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.detail || 'Member directory could not be loaded');
     if (sequence !== memberLoadSequence) return;
@@ -1096,7 +1206,7 @@ function renderSiteContent(items) {
 
 async function loadSiteContent() {
   try {
-    const response = await fetch('/api/v1/site-content?limit=100', { headers: { Accept: 'application/json' } });
+    const response = await requestApi('/api/v1/site-content?limit=100', { headers: { Accept: 'application/json' } });
     if (!response.ok) throw new Error('Public site content is unavailable');
     const payload = await response.json();
     renderSiteContent(payload.data || []);
@@ -1120,6 +1230,29 @@ function homepagePageId(url) {
   if (typeof url !== 'string') return null;
   const path = url.split(/[?#]/, 1)[0].replace(/\/$/, '') || '/';
   return ({ '/': 'home', '/home': 'home', '/about': 'about', '/events': 'events', '/committee': 'members', '/members': 'members', '/gallery': 'gallery', '/join': 'join', '/news': 'news', '/contact': 'home-contact', '/technology': 'technology' })[path] || null;
+}
+
+function pageIdFromPathname(pathname) {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  if (path.startsWith('/events/')) return 'events';
+  if (path.startsWith('/news/')) return 'news';
+  return homepagePageId(path) || 'home';
+}
+
+function restorePublicDeepLink() {
+  const parts = window.location.pathname.replace(/\/+$/, '').split('/').filter(Boolean);
+  if (parts.length !== 2 || !['events', 'news'].includes(parts[0])) return;
+  let slug;
+  try {
+    slug = decodeURIComponent(parts[1]);
+  } catch (_) {
+    return;
+  }
+  if (parts[0] === 'events') {
+    if (eventsData.some(event => getEventSlug(event) === slug)) openEventDetail(slug);
+    return;
+  }
+  openAnnouncementDetail(slug);
 }
 
 function setPublicAction(element, label, destination, className) {
@@ -1207,19 +1340,74 @@ function createHomepageSection(key) {
   return section;
 }
 
-async function loadHomepageStats(container, cards) {
+const homepageStatsCards = new WeakMap();
+const homepageStatsRequests = new WeakMap();
+const managedHomepageStats = new WeakSet();
+
+function localApiUrl(path) {
+  const configuredBase = window.EBS_API_URL || '';
+  const isIdePreview = ['localhost', '127.0.0.1'].includes(window.location.hostname) && window.location.port === '63343';
+  const base = configuredBase || (isIdePreview ? 'http://127.0.0.1:8000' : '');
+  return `${base.replace(/\/+$/, '')}${path}`;
+}
+
+let apiAvailabilityPromise;
+
+function ensureApiAvailable() {
+  if (window.location.protocol === 'file:') return Promise.resolve(false);
+  if (!apiAvailabilityPromise) {
+    apiAvailabilityPromise = fetch(localApiUrl('/api/v1/health/live'), { cache: 'no-store', headers: { Accept: 'application/json' } })
+      .then(response => response.ok ? response.json() : null)
+      .then(payload => payload?.data?.status === 'ok')
+      .catch(() => false);
+  }
+  return apiAvailabilityPromise;
+}
+
+async function requestApi(path, options = {}) {
+  if (!(await ensureApiAvailable())) throw new TypeError('The public API is unavailable in this standalone preview.');
+  return fetch(localApiUrl(path), options);
+}
+
+function getPreviewSubmissions() {
+  try {
+    const stored = JSON.parse(localStorage.getItem('ccrc-standalone-preview-submissions') || '[]');
+    return Array.isArray(stored) ? stored : [...previewSubmissions];
+  } catch (_) {
+    return [...previewSubmissions];
+  }
+}
+
+function savePreviewSubmission(path) {
+  const type = path.includes('/applications') ? 'application' : path.includes('/events/') ? 'event-registration' : 'contact';
+  const referenceId = `PREVIEW-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  const submissions = [...getPreviewSubmissions(), { type, reference_id: referenceId, created_at: new Date().toISOString() }].slice(-20);
+  previewSubmissions.push(submissions[submissions.length - 1]);
+  try {
+    localStorage.setItem('ccrc-standalone-preview-submissions', JSON.stringify(submissions));
+  } catch (_) { /* The in-memory preview still works when browser storage is disabled. */ }
+  return { data: { application_id: referenceId, reference_id: referenceId }, preview_only: true };
+}
+
+async function loadHomepageStats(container, cards, managed = false) {
   if (!container) return;
+  if (managedHomepageStats.has(container) && !managed) return;
+  if (managed) managedHomepageStats.add(container);
+  const requestId = (homepageStatsRequests.get(container) || 0) + 1;
+  homepageStatsRequests.set(container, requestId);
+  homepageStatsCards.set(container, cards || []);
   const endpoints = ['/api/v1/members?limit=1', '/api/v1/events?limit=1&period=upcoming', '/api/v1/gallery?limit=1'];
   const totals = await Promise.all(endpoints.map(async path => {
-    try { const response = await fetch(path, { headers: { Accept: 'application/json' } }); if (!response.ok) return null; const payload = await response.json(); return Number.isFinite(payload.pagination?.total) ? payload.pagination : null; }
+    try { const response = await requestApi(path, { cache: 'no-store', headers: { Accept: 'application/json' } }); if (!response.ok) return null; const payload = await response.json(); return Number.isFinite(payload.pagination?.total) ? payload.pagination : null; }
     catch (_) { return null; }
   }));
+  if (homepageStatsRequests.get(container) !== requestId) return;
   container.replaceChildren();
   const withPlus = pagination => pagination ? pagination.total_label || `${pagination.total}+` : '—';
   const liveValues = {
-    members: withPlus(totals[0]),
-    events: Number.isFinite(totals[1]?.total) ? String(totals[1].total) : '—',
-    gallery: withPlus(totals[2]),
+    members: totals[0] ? withPlus(totals[0]) : `${membersData.length}+`,
+    events: Number.isFinite(totals[1]?.total) ? String(totals[1].total) : String(eventsData.filter(item => item.category === 'upcoming').length),
+    gallery: totals[2] ? withPlus(totals[2]) : `${galleryData.length}+`,
   };
   (cards || []).forEach(item => {
     const metric = document.createElement('div');
@@ -1228,6 +1416,12 @@ async function loadHomepageStats(container, cards) {
     const label = document.createElement('span'); label.className = 'block mt-1 text-sm'; label.textContent = item.title === 'Published gallery moments' ? 'Gallery moments' : item.title || '';
     metric.append(value, label); container.append(metric);
   });
+}
+
+function refreshHomepageStats() {
+  const container = document.querySelector('[data-home-stats]');
+  const cards = container && homepageStatsCards.get(container);
+  if (cards) loadHomepageStats(container, cards, managedHomepageStats.has(container));
 }
 
 function applyHomepageSettings(settings) {
@@ -1286,7 +1480,7 @@ function applyHomepageSettings(settings) {
     if (primary) setPublicAction(primary, config.primary_cta_label, config.primary_cta_url, primary.className);
     if (secondary) setPublicAction(secondary, config.secondary_cta_label, config.secondary_cta_url, secondary.className);
     const stats = element.querySelector('[data-home-stats]');
-    if (stats) loadHomepageStats(stats, config.cards);
+    if (stats) loadHomepageStats(stats, config.cards, true);
     if (config.key === 'gallery') renderHomepageGallery(element.querySelector('[data-home-gallery]'));
     orderedElements.push(element);
   });
@@ -1295,7 +1489,8 @@ function applyHomepageSettings(settings) {
 
 function renderHomepageGallery(container) {
   if (!container) return;
-  fetch('/api/v1/gallery?offset=0&limit=3', { headers: { Accept: 'application/json' } }).then(response => response.ok ? response.json() : null).then(payload => {
+  renderHomepageGalleryPreview(container);
+  requestApi('/api/v1/gallery?offset=0&limit=3', { headers: { Accept: 'application/json' } }).then(response => response.ok ? response.json() : null).then(payload => {
     if (!payload || !Array.isArray(payload.data)) return;
     container.replaceChildren();
     payload.data.forEach(item => {
@@ -1307,6 +1502,17 @@ function renderHomepageGallery(container) {
       const title = document.createElement('p'); title.className = 'p-3 font-semibold'; title.textContent = item.title || ''; card.append(title); container.append(card);
     });
   }).catch(() => undefined);
+}
+
+function renderHomepageGalleryPreview(container) {
+  if (!container) return;
+  container.replaceChildren();
+  galleryData.slice(0, 3).forEach(item => {
+    const card = document.createElement('article'); card.className = 'rounded-xl overflow-hidden border border-slate-200 bg-white';
+    const image = document.createElement('img'); image.src = item.url; image.alt = item.title; image.loading = 'lazy'; image.className = 'w-full h-52 object-cover';
+    const title = document.createElement('p'); title.className = 'p-3 font-semibold'; title.textContent = item.title;
+    card.append(image, title); container.append(card);
+  });
 }
 
 function applyPublicNavigation(items) {
@@ -1356,9 +1562,9 @@ async function loadPublicSiteSettings() {
   try {
     const preview = new URLSearchParams(location.search).get('preview') === 'homepage';
     let response = preview
-      ? await fetch('/api/v1/admin/public-homepage/preview', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-      : await fetch('/api/v1/site-settings', { headers: { Accept: 'application/json' } });
-    if (!response.ok && preview) response = await fetch('/api/v1/site-settings', { headers: { Accept: 'application/json' } });
+      ? await requestApi('/api/v1/admin/public-homepage/preview', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      : await requestApi('/api/v1/site-settings', { headers: { Accept: 'application/json' } });
+    if (!response.ok && preview) response = await requestApi('/api/v1/site-settings', { headers: { Accept: 'application/json' } });
     if (!response.ok) return;
     const payload = await response.json();
     const settings = payload.data || {};
@@ -1426,6 +1632,7 @@ async function loadPublicSiteSettings() {
 
 // Initialize on DOM load
 document.addEventListener('DOMContentLoaded', () => {
+  renderHomepageGalleryPreview(document.querySelector('[data-home-gallery]'));
   renderEvents('all');
   renderHomeEvents();
   renderMembers();
@@ -1436,6 +1643,11 @@ document.addEventListener('DOMContentLoaded', () => {
   loadPublicContent();
   loadSiteContent();
   loadPublicSiteSettings();
+  window.setInterval(refreshHomepageStats, 30_000);
+  window.addEventListener('focus', refreshHomepageStats);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refreshHomepageStats();
+  });
 
   document.addEventListener('click', event => {
     if (event.defaultPrevented) return;
@@ -1508,7 +1720,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const restoreHashRoute = () => {
     const currentLocation = `${window.location.pathname}${window.location.hash}`;
     if (currentLocation === lastRenderedLocation) return;
-    const pageId = window.location.hash.slice(1) || 'home';
+    const pageId = window.location.hash.slice(1) || pageIdFromPathname(window.location.pathname);
     navigateTo(document.getElementById(pageId) ? pageId : 'home', { updateHistory: false });
   };
   window.addEventListener('popstate', restoreHashRoute);

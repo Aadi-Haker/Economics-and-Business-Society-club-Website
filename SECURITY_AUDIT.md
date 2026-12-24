@@ -56,17 +56,10 @@ The implementation does not claim external append-only audit storage, immutable 
 
 ## Current working-tree authentication status — 2026-12-22
 
-The December 20 MFA/email-OTP statements and the original website-management report below describe earlier states. Current non-member login verifies User ID/password, then requires TOTP or a one-use recovery code before issuing a session; email/Gmail codes are not used. MFA models reuse the tables from migration `0025_administrator_mfa`; no migration or schema drop was added, and the event-registration work's additive `0032` migration remains untouched.
+The December 20 authentication statements and the original website-management report below describe earlier states. Current non-member login uses User ID and password; email/Gmail codes are not used. Historical authentication tables remain in the database for compatibility but current application code does not use them. The event-registration work's additive `0032` migration remains untouched.
 
 ## 2026-12-22 website-management verification
 
 - The Super Admin overview now reads actual dashboard counters, activity, and readiness data; links open the existing backend permission-checked admin modules. Browser tests verify desktop/mobile navigation and a visible retry state when dashboard data is unavailable.
 - Event category and scheduled-publication fields use an additive migration. Public listing, detail, and registration require approval plus a reached schedule time; the public frontends classify upcoming, ongoing, and past events from stored start/end dates.
 - Validation passed: 165 backend tests, 85 Playwright E2E tests, and public/admin TypeScript/Vite builds. Browser API routes are mostly mocked and Vite logged refused proxy requests to `127.0.0.1:8000`; live API connectivity, PostgreSQL, Redis, SMTP, Docker runtime, TLS, and hosted scheduling were not verified.
-
-## 2026-12-22 production hardening follow-up
-
-- Staff MFA uses Fernet-encrypted TOTP secrets, five-minute single-use login challenges, a five-invalid-code challenge limit plus IP rate limiting, replay-protected TOTP counters, and ten single-use recovery codes stored as keyed hashes. Initial enrollment returns a QR/setup secret and recovery codes only once; password verification alone does not issue a staff session.
-- The Super Admin account table reports MFA enrollment and can reset another enrolled non-member's factor. Reset removes the factor/recovery/challenge state, revokes that account's sessions, and writes an audit event; self-reset is blocked. A second enrolled Super Administrator is required to recover another Super Admin; sole-Super-Admin loss of both factors still needs an operator-assisted recovery procedure.
-- Production startup now requires a valid stable `MFA_ENCRYPTION_KEY`; Compose requires it from the protected `.env`, and Render marks it as a manually supplied backend secret. Never set it in Vercel/Netlify frontend variables. Preserve it with the database; no existing encrypted production credentials/key custody were available to test.
-- Regression tests and static/build/E2E checks for this follow-up are recorded in `TESTING_REPORT.md` once executed. Live PostgreSQL/Redis, deployment secrets, SMTP, TLS, external backup restoration, Docker runtime, and production login remain unverified; this is not production certification.
