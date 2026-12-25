@@ -4,7 +4,7 @@
 
 - Frontend: legacy public site at `index.html`, `css/`, and `js/app.js`; React, TypeScript, and Vite application under `frontend/`; staff portal at `admin/`.
 - Backend: FastAPI entry point `backend.app.main:app`, feature router `backend/app/feature_api.py`, SQLAlchemy models, and Alembic migrations. Current working-tree migrations `0032_event_registration` and historical session-compatibility `0033` remain preserved.
-- Infrastructure: PostgreSQL and Redis in Compose; Render web, worker, cache, and database configuration; Vercel and Netlify static frontend deployments proxying to a separately hosted API.
+- Infrastructure: PostgreSQL and Redis in Compose; Render web, worker, cache, and database configuration.
 - Existing controls include Argon2 password hashes, server-side hashed sessions and CSRF tokens, database-backed permissions, Redis-backed production rate limits, secure cookie settings, upload restrictions, security headers, audit records, backup/restore scripts, and migration history.
 - A pre-change archive of tracked and non-ignored project files was created at `deliverables/pre-hardening-backup-2026-12-22.zip` (214 entries). No Git commit/checkpoint was created; existing working-tree changes are retained.
 
@@ -13,7 +13,7 @@
 1. **Authentication and authorization:** Remove the active staff second-factor challenge and management flows; preserve standard User ID/password login, session expiry/revocation, CSRF, and backend RBAC. Do not delete or rewrite applied authentication migrations or stored database records.
 2. **Runtime and network:** Review trusted-host, HTTPS, cookies, forwarded headers, CORS, error handling, health/readiness, and production startup. Correct configuration only where the provider's proxy boundary is known; do not guess dynamic proxy IP ranges or break HTTPS detection.
 3. **Data and operations:** Preserve PostgreSQL migrations/data; review connection pooling, Redis failure behavior, media persistence, backups, restore guards, and worker health. Use local disposable SQLite tests only; external PostgreSQL, Redis, SMTP, S3, and restore drills require real services and credentials.
-4. **Frontend and deployment:** Keep React/Vite and existing pages. Validate Vercel/Netlify root/build/output/routing and same-origin API proxy assumptions, and review browser build/type/E2E checks without substituting mocks for real-integration evidence.
+4. **Frontend and deployment:** Keep React/Vite and existing pages. Validate frontend routing and same-origin API proxy assumptions, and review browser build/type/E2E checks without substituting mocks for real-integration evidence.
 5. **Supply chain and CI:** Run current npm and Python audits; resolve only confirmed, compatible issues. Keep unresolved scanner findings explicit and preserve lockfile integrity.
 6. **Verification and delivery:** Run focused regressions first, then backend tests, frontend build, JavaScript checks, relevant E2E tests, Compose/config checks, and diff checks. Refresh the readiness/security/testing reports and the production ZIP only after validating their contents; list all unavailable external checks as blockers rather than passed.
 

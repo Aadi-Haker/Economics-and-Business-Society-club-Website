@@ -2,7 +2,7 @@
 
 ## Request flow
 
-The public website is the standalone root `index.html` with `css/`, `js/`, and `assets/`; Vercel, Netlify, Docker/Nginx, and FastAPI serve these same files. In local development Vite serves the repository root and proxies same-origin `/api`, `/media`, and `/admin` requests to FastAPI. Public page paths serve the same root document, and `js/app.js` selects the matching section. React remains for the authenticated admin analytics bundle and the isolated legacy browser-test harness, not as the deployed public site.
+The public website is the standalone root `index.html` with `css/`, `js/`, and `assets/`; Docker/Nginx and FastAPI serve these same files. In local development Vite serves the repository root and proxies same-origin `/api`, `/media`, and `/admin` requests to FastAPI. Public page paths serve the same root document, and `js/app.js` selects the matching section. React remains for the authenticated admin analytics bundle and the isolated legacy browser-test harness, not as the deployed public site.
 
 FastAPI validates request data with Pydantic and persists records with SQLAlchemy. Alembic owns schema changes. SQLite is supported for local development/tests; PostgreSQL is the intended deployment database. Optional SMTP runs after successful storage, and delivery attempts are recorded without exposing secrets. Redis is used for atomic shared rate limits when `REDIS_URL` is configured; local development can use the in-process limiter.
 

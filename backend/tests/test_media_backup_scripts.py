@@ -1,31 +1,12 @@
 import io
-import json
 import subprocess
 import sys
 import tarfile
-import tomllib
 from pathlib import Path
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 EXTRACTOR = REPOSITORY_ROOT / "scripts" / "safe_extract_media.py"
-
-
-def test_static_hosting_configs_parse_and_preserve_api_proxy_routes():
-    vercel = json.loads((REPOSITORY_ROOT / "vercel.json").read_text(encoding="utf-8"))
-    netlify = tomllib.loads((REPOSITORY_ROOT / "netlify.toml").read_text(encoding="utf-8"))
-
-    assert vercel["buildCommand"] == "node scripts/build-static-site.mjs"
-    assert vercel["outputDirectory"] == "frontend/dist/site"
-    assert vercel["rewrites"][0]["source"] == "/api/:path*"
-    assert vercel["rewrites"][-1]["destination"] == "/index.html"
-    api_headers = next(rule["headers"] for rule in vercel["headers"] if rule["source"] == "/api/:path*")
-    assert {header["key"]: header["value"] for header in api_headers}["x-vercel-enable-rewrite-caching"] == "0"
-    assert netlify["build"]["base"] == "."
-    assert netlify["build"]["command"] == "node scripts/build-static-site.mjs"
-    assert netlify["build"]["publish"] == "frontend/dist/site"
-    assert netlify["redirects"][0]["from"] == "/api/*"
-    assert netlify["redirects"][-1]["to"] == "/index.html"
 
 
 def test_nginx_image_uses_the_root_relative_static_site_build():

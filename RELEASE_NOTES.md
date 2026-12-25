@@ -10,8 +10,6 @@
 
 ## 2026-12-22 deployment and recovery preparation
 
-- Added static React/Vite deployment configurations for Vercel and Netlify, including HTTPS security headers, SPA routing, and same-origin reverse-proxy rules for the separately hosted FastAPI app. The Render origin is derived from the Blueprint service name and must be confirmed/replaced with the actual service URL.
-- Documented why a native Vercel FastAPI deployment is not selected for this release: the existing polling worker, process-local chat presence/broadcast, and persistent local media require external/durable infrastructure.
 - Added encrypted PostgreSQL/media backup, checksum/decryption verification, safe media extraction, and guarded separate-target restore Bash scripts, plus a hosted HTTPS/readiness verification PowerShell script. External backup/restore and public deployment are not verified.
 - Packaged the current 201-file source release as `deliverables/CCRC-EBS-production-ready-2026-12-22.zip`; archive integrity and exclusion checks passed.
 - Original input archive and `deliverables/CCRC-EBS-original-backup.zip` have matching SHA-256 hashes; the original backup archive was left untouched.

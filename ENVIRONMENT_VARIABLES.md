@@ -20,9 +20,9 @@
 - `COMPOSE_NETWORK_SUBNET`, `NGINX_PROXY_IP`
 - `METRICS_TOKEN`: production-only bearer token for `/metrics`; without it, the endpoint returns `404`.
 
-## Vercel/Netlify frontend
+## Hosted frontend
 
-The supported hosted frontend uses same-origin proxy rewrites to the separately deployed backend, so the existing React `fetch('/api/...')` calls and secure cookies do not need a browser-visible API base URL. Do not add a secret or backend credential to a `VITE_*` setting; Vite variables are public build-time values. Set the actual frontend URL in backend `PUBLIC_BASE_URL` so verification links and same-origin refresh/logout checks use the public site URL. Configure only exact trusted hostnames in `ALLOWED_HOSTS`; keep the backend's verified host as well as the frontend host if required by the provider's proxy behavior. Replace the expected Render target in `vercel.json` or `netlify.toml` if the deployed service's real hostname differs.
+The hosted frontend uses same-origin proxy rewrites to the separately deployed backend, so existing `fetch('/api/...')` calls and secure cookies do not need a browser-visible API base URL. Do not add a secret or backend credential to a `VITE_*` setting; Vite variables are public build-time values. Set the actual frontend URL in backend `PUBLIC_BASE_URL` so verification links and same-origin refresh/logout checks use the public site URL. Configure only exact trusted hostnames in `ALLOWED_HOSTS`; include the backend host and the frontend host only when required by the proxy behavior.
 
 ## Backup job environment
 

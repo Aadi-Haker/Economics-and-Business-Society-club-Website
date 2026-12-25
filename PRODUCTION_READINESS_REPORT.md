@@ -12,33 +12,32 @@
 
 - Earlier Python backend hardening suite: `169 passed`; the current website-management follow-up suite: `165 passed`, with one OpenTelemetry deprecation warning.
 - Earlier Playwright E2E suite: `84 passed`; the current full browser suite: `85 passed`. These tests stub API responses for most browser flows; the Vite proxy logged refused connections to `127.0.0.1:8000`, so live frontend-to-backend connectivity was not demonstrated.
-- Frontend production build completed for the Tailwind CSS, TypeScript, public Vite app, and admin bundle. `node --check js/app.js`, `pip check`, `npm audit` (zero findings), Docker Compose configuration parsing, Render Blueprint YAML parsing, Vercel JSON/Netlify TOML validation, Git Bash syntax checks for all six new shell scripts, the deployment PowerShell parser, and staged/unstaged `git diff --check` completed successfully.
+- Frontend production build completed for the Tailwind CSS, TypeScript, public Vite app, and admin bundle. `node --check js/app.js`, `pip check`, `npm audit` (zero findings), Docker Compose configuration parsing, Render Blueprint YAML parsing, Git Bash syntax checks for all six new shell scripts, the deployment PowerShell parser, and staged/unstaged `git diff --check` completed successfully.
 - The repository's `deliverables/CCRC-EBS-original-backup.zip` has the same SHA-256 as the supplied `CCRC-EBS-platform.zip`; neither archive was modified in this work.
 - The current source release archive is verified in the authentication-flow removal follow-up above; the original backup archive was not modified.
-- The legacy Vite frontend still uses relative API calls. The new Vercel and Netlify static-host configs preserve that same-origin browser model through proxy rewrites and add platform-level SPA/security-header settings.
+- The legacy Vite frontend still uses relative API calls.
 
 ## Implemented but not externally verified
 
-- Added Vercel/Netlify frontend deployment guides/configuration, a parameterized HTTPS/readiness check, encrypted PostgreSQL and media backup, checksum/decryption verification, guarded separate-target restore scripts, and path-safety regression tests.
+- Added a parameterized HTTPS/readiness check, encrypted PostgreSQL and media backup, checksum/decryption verification, guarded separate-target restore scripts, and path-safety regression tests.
 - Existing FastAPI production settings, User ID/password session authentication, additive migrations, PostgreSQL roles, Redis-backed rate limits, and Render Blueprint are locally tested/configured as detailed in `SECURITY_AUDIT.md`, `TESTING_REPORT.md`, and `RENDER_DEPLOYMENT.md`. Administrator login has no email-code gate; historical authentication tables are retained but unused. No additional staff authentication step is enabled.
 - Backup schedules, age key custody, S3-compatible off-site retention, monitoring/alerts, external worker process health, and database/media restore drills require real infrastructure and were not exercised. This follow-up adds a locally tested worker heartbeat and production readiness check but does not verify a hosted worker.
 
 ## Blocked by external credentials or infrastructure
 
-- No Vercel, Netlify, Render, SMTP, S3-compatible storage, managed PostgreSQL/Redis, or DNS account credentials were available. The project was not deployed and no public HTTPS URL was verified.
-- The Render service target in the new frontend rewrites is derived from the Blueprint service name (`ccrc-ebs.onrender.com`) and must be replaced if the actual deployed hostname differs.
+- No Render, SMTP, S3-compatible storage, managed PostgreSQL/Redis, or DNS account credentials were available. The project was not deployed and no public HTTPS URL was verified.
 - Docker image/runtime, PostgreSQL/Redis integration, SMTP delivery, proxy/cookie behavior, WebSocket upgrade behavior, off-site backup upload, and actual database restoration were not run. The Docker Linux engine has been unavailable in the recorded checks.
 
 ## Not ready / remaining engineering work
 
 - This project is **not certified production-ready**. Before release, provision the managed services, actual backend/frontend hostnames, secure environment variables, SMTP, restricted DB roles, and worker; perform migration, login/email, uploads, proxy, WebSocket, backup, and restoration tests.
 - `pip-audit` reports `CVE-2026-137940` for pinned `Pillow 13.0.0`; the configured indexes showed no fixed release when checked. The affected Pillow `ImageMath` path is not used and current gallery validation accepts JPEG/PNG/WebP, but this scanner finding remains open; recheck and upgrade when a fixed release is published.
-- A native Vercel FastAPI deployment is not configured because the current worker polls indefinitely, chat presence/broadcast is process-local, and filesystem media requires persistence. Use the existing Render/compatible persistent backend architecture unless those behaviors are migrated and tested.
+- A serverless FastAPI deployment is not configured because the current worker polls indefinitely, chat presence/broadcast is process-local, and filesystem media requires persistence. Use the existing Render/compatible persistent backend architecture unless those behaviors are migrated and tested.
 - A configured automated backup schedule, verified recovery objective, cross-process chat pub/sub, production load testing, full independent penetration testing, and complete monitoring/alert delivery are not implemented or verified. The published 24-hour RPO/4-hour RTO are targets, not measured guarantees.
 
 ## Files changed in this update
 
-- Added: `vercel.json`, `netlify.toml`, `VERCEL_DEPLOYMENT.md`, `NETLIFY_DEPLOYMENT.md`, `PRODUCTION_READINESS_REPORT.md`, `backend/tests/test_media_backup_scripts.py`, and `scripts/backup_database.sh`, `scripts/restore_database.sh`, `scripts/verify_backup.sh`, `scripts/backup_media.sh`, `scripts/restore_media.sh`, `scripts/verify_media_backup.sh`, `scripts/safe_extract_media.py`, `scripts/verify-hosted-deployment.ps1`.
+- Added: `PRODUCTION_READINESS_REPORT.md`, `backend/tests/test_media_backup_scripts.py`, and `scripts/backup_database.sh`, `scripts/restore_database.sh`, `scripts/verify_backup.sh`, `scripts/backup_media.sh`, `scripts/restore_media.sh`, `scripts/verify_media_backup.sh`, `scripts/safe_extract_media.py`, `scripts/verify-hosted-deployment.ps1`.
 - Updated: `.gitignore`, `README.md`, `ENVIRONMENT_VARIABLES.md`, `BACKUP_AND_RESTORE.md`, `DISASTER_RECOVERY.md`, `MONITORING.md`, `PRODUCTION_DEPLOYMENT.md`, and `RELEASE_NOTES.md`. No existing application routes or UI components were removed in this update; earlier implementation changes are recorded in the existing security, release, and testing reports.
 
 ## 2026-12-22 worker-readiness follow-up
